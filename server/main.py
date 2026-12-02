@@ -49,13 +49,11 @@ db = firestore.Client()
 gcs = storage.Client()
 
 
-# ---------------------------------------------------------------------------
 # In-memory per-IP rate limiter (sliding window counter)
 #
 # Since Cloud Run runs a single container (max_instances=1), in-memory state
 # is sufficient. If the container restarts, the rate limit state resets —
 # this is fine because a restart also interrupts any ongoing attack.
-# ---------------------------------------------------------------------------
 
 class RateLimiter:
     """Thread-safe sliding-window rate limiter keyed by IP address.
@@ -233,10 +231,6 @@ async def rate_limit_middleware(request: Request, call_next):
     return await call_next(request)
 
 
-# ---------------------------------------------------------------------------
-# Models
-# ---------------------------------------------------------------------------
-
 class TelemetryEvent(BaseModel):
     event_type: str
     app_name: str
@@ -250,10 +244,6 @@ class TelemetryEvent(BaseModel):
 class TelemetryBatch(BaseModel):
     events: list[TelemetryEvent]
 
-
-# ---------------------------------------------------------------------------
-# Auth
-# ---------------------------------------------------------------------------
 
 def _check_signature(body: bytes, signature: str | None, secret: str) -> bool:
     """Verify HMAC-SHA256 signature of the request body.
@@ -269,10 +259,6 @@ def _check_signature(body: bytes, signature: str | None, secret: str) -> bool:
     ).hexdigest()
     return hmac.compare_digest(expected, signature)
 
-
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
 
 @app.post("/events")
 async def ingest_events(
