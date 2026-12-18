@@ -11,13 +11,18 @@ Provides a backup endpoint that exports events to JSONL in Cloud Storage.
 Rate-limits requests per IP to prevent abuse from running up Cloud Run costs.
 """
 
+import asyncio
+from collections import OrderedDict
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
 import threading
 import time
+import urllib.parse
+import urllib.request
 
 from fastapi import FastAPI, HTTPException, Header, Request
 from fastapi.responses import JSONResponse
@@ -44,9 +49,109 @@ RATE_LIMIT_WINDOW_SECONDS: float = float(os.environ.get("RATE_LIMIT_WINDOW_SECON
 MAX_EVENTS_PER_REQUEST: int = int(os.environ.get("MAX_EVENTS_PER_REQUEST", "100"))
 MAX_BODY_BYTES: int = int(os.environ.get("MAX_BODY_BYTES", str(256 * 1024)))
 
+GEOIP_ENABLED: bool = os.environ.get("GEOIP_ENABLED", "true").lower() not in ("0", "false", "no")
+GEOIP_TIMEOUT_SECONDS: float = float(os.environ.get("GEOIP_TIMEOUT_SECONDS", "1.5"))
+GEOIP_CACHE_MAX_SIZE: int = int(os.environ.get("GEOIP_CACHE_MAX_SIZE", "4096"))
+GEOIP_CACHE_TTL_SECONDS: float = float(os.environ.get("GEOIP_CACHE_TTL_SECONDS", "86400"))
+
 app = FastAPI()
 db = firestore.Client()
 gcs = storage.Client()
+
+
+def _extract_client_ip(request: Request) -> str:
+    """Extract the real client IP from Cloud Run's X-Forwarded-For header."""
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    if forwarded_for:
+        return forwarded_for.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+class GeoResolver:
+    """Thread-safe IP geolocation resolver with bounded LRU + TTL cache.
+
+    Resolves public IPs to coarse location metadata so telemetry events retain
+    geographic context without storing raw client IP addresses in Firestore.
+    Failures always return None and never block telemetry ingestion.
+    """
+
+    def __init__(
+        self,
+        *,
+        enabled: bool = True,
+        timeout_seconds: float = 1.5,
+        max_size: int = 4096,
+        ttl_seconds: float = 86400.0,
+    ) -> None:
+        self._enabled = enabled
+        self._timeout = timeout_seconds
+        self._max_size = max_size
+        self._ttl = ttl_seconds
+        self._cache: OrderedDict[str, tuple[float, dict[str, object] | None]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def lookup(self, ip: str) -> dict[str, object] | None:
+        if not self._enabled or not ip:
+            return None
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            return None
+        if not addr.is_global:
+            return None
+
+        now = time.monotonic()
+        with self._lock:
+            cached = self._cache.get(ip)
+            if cached is not None:
+                expires_at, geo = cached
+                if now < expires_at:
+                    self._cache.move_to_end(ip)
+                    return dict(geo) if geo is not None else None
+                del self._cache[ip]
+
+        geo = self._fetch_geo(ip)
+        # Cache misses briefly (5 min) so transient outages don't poison the cache for 24h.
+        ttl = self._ttl if geo is not None else min(self._ttl, 300.0)
+        with self._lock:
+            self._cache[ip] = (now + ttl, geo)
+            self._cache.move_to_end(ip)
+            while len(self._cache) > self._max_size:
+                self._cache.popitem(last=False)
+        return dict(geo) if geo is not None else None
+
+    def _fetch_geo(self, ip: str) -> dict[str, object] | None:
+        encoded_ip = urllib.parse.quote(ip, safe=":")
+        url = (
+            f"http://ip-api.com/json/{encoded_ip}"
+            "?fields=status,country,countryCode,regionName,city,lat,lon,isp"
+        )
+        try:
+            with urllib.request.urlopen(url, timeout=self._timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            logger.warning("GeoIP lookup failed for request", exc_info=False)
+            return None
+
+        if data.get("status") != "success":
+            return None
+        return {
+            "country": data.get("country"),
+            "country_code": data.get("countryCode"),
+            "region": data.get("regionName"),
+            "city": data.get("city"),
+            "lat": data.get("lat"),
+            "lon": data.get("lon"),
+            "isp": data.get("isp"),
+        }
+
+
+_geo_resolver = GeoResolver(
+    enabled=GEOIP_ENABLED,
+    timeout_seconds=GEOIP_TIMEOUT_SECONDS,
+    max_size=GEOIP_CACHE_MAX_SIZE,
+    ttl_seconds=GEOIP_CACHE_TTL_SECONDS,
+)
 
 
 # In-memory per-IP rate limiter (sliding window counter)
@@ -207,9 +312,7 @@ async def rate_limit_middleware(request: Request, call_next):
     consumes minimal CPU — we check the IP and return 429 immediately
     without parsing the body or touching Firestore.
     """
-    # Cloud Run sets X-Forwarded-For with the real client IP
-    forwarded_for = request.headers.get("x-forwarded-for", "")
-    client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (request.client.host if request.client else "unknown")
+    client_ip = _extract_client_ip(request)
 
     if not _rate_limiter.is_allowed(ip=client_ip):
         logger.warning("RATE_LIMITED ip=%s path=%s", client_ip, request.url.path)
@@ -286,16 +389,22 @@ async def ingest_events(
     if len(batch_data.events) > MAX_EVENTS_PER_REQUEST:
         raise HTTPException(status_code=413, detail="Batch too large")
 
+    client_ip = _extract_client_ip(request)
+    geo = await asyncio.to_thread(_geo_resolver.lookup, client_ip)
+
     fs_batch = db.batch()
 
     collection = db.collection(target_collection)
     for event in batch_data.events:
         doc_ref = collection.document()
-        fs_batch.set(doc_ref, {
+        doc_data: dict[str, object] = {
             **event.model_dump(),
             "ingested_at": time.time(),
             "verified": is_verified,
-        })
+        }
+        if geo is not None:
+            doc_data["geo"] = geo
+        fs_batch.set(doc_ref, doc_data)
 
     fs_batch.commit()
 
