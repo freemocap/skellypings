@@ -1,0 +1,3137 @@
+"""
+Standalone HTML renderer for the SkellyPings interactive dashboard.
+
+Generates a single self-contained HTML file with:
+  - Verified / Unverified / All toggle + App selector
+  - Tab 1: User Analytics (Plotly.js charts matching freemocap.org/data.html plus
+    SkellyPings-specific version adoption, OS/arch, event types, and hardware specs)
+  - Tab 2: Growth Animation (HTML5 Canvas 2D playback with polar spirals,
+    version adoption wave, and cumulative timelines)
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+PLOTLY_CDN_URL = "https://cdn.plot.ly/plotly-2.35.2.min.js"
+LEAFLET_CSS_URL = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+LEAFLET_JS_URL = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+
+
+def render_dashboard_html(
+    dashboard_data: dict[str, Any],
+    *,
+    title: str = "SkellyPings Data Dashboard",
+    embed_data: bool = True,
+    external_json_url: str = "./skellypings_dashboard_data.json",
+) -> str:
+    """Render the complete interactive dashboard HTML document."""
+    embedded_script = ""
+    if embed_data:
+        safe_json = json.dumps(dashboard_data, separators=(",", ":")).replace("</", "<\\/")
+        embedded_script = f'<script id="skellypings-data" type="application/json">{safe_json}</script>'
+
+    return (
+        _HTML_TEMPLATE.replace("__TITLE__", title)
+        .replace("__PLOTLY_CDN__", PLOTLY_CDN_URL)
+        .replace("__LEAFLET_CSS__", LEAFLET_CSS_URL)
+        .replace("__LEAFLET_JS__", LEAFLET_JS_URL)
+        .replace("__EMBEDDED_DATA__", embedded_script)
+        .replace("__EXTERNAL_JSON_URL__", json.dumps(external_json_url))
+    )
+
+
+_HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__TITLE__</title>
+  <link rel="stylesheet" href="__LEAFLET_CSS__" />
+  <script src="__LEAFLET_JS__"></script>
+  <script src="__PLOTLY_CDN__"></script>
+  <style>
+    :root {
+      --bg-page: #14141c;
+      --bg-surface: #1c1c28;
+      --bg-card: #212130;
+      --bg-control: #27273a;
+      --border-subtle: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-purple: #a78bfa;
+      --accent-purple-bg: rgba(139, 92, 246, 0.12);
+      --accent-purple-border: rgba(167, 139, 250, 0.35);
+      --accent-green: #34d399;
+      --accent-green-bg: rgba(16, 185, 129, 0.12);
+      --accent-green-border: rgba(52, 211, 153, 0.35);
+      --accent-amber: #fbbf24;
+      --accent-amber-bg: rgba(245, 158, 11, 0.12);
+      --accent-amber-border: rgba(251, 191, 36, 0.35);
+      --accent-cyan: #22d3ee;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 1.85rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .header-sub {
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+
+    .hero-card {
+      border-radius: var(--radius-lg);
+      padding: 26px 20px;
+      text-align: center;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      transition: transform 0.15s ease;
+    }
+
+    .hero-card.purple {
+      background: linear-gradient(145deg, var(--accent-purple-bg), rgba(28, 28, 40, 0.95));
+      border-color: var(--accent-purple-border);
+    }
+
+    .hero-card.green {
+      background: linear-gradient(145deg, var(--accent-green-bg), rgba(28, 28, 40, 0.95));
+      border-color: var(--accent-green-border);
+    }
+
+    .hero-card.amber {
+      background: linear-gradient(145deg, var(--accent-amber-bg), rgba(28, 28, 40, 0.95));
+      border-color: var(--accent-amber-border);
+    }
+
+    .hero-value {
+      font-size: 2.55rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+
+    .hero-card.purple .hero-value { color: var(--accent-purple); }
+    .hero-card.green .hero-value { color: var(--accent-green); }
+    .hero-card.amber .hero-value { color: var(--accent-amber); }
+
+    .hero-label {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 900;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 16px;
+      background: rgba(20, 22, 34, 0.94);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .filter-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-page);
+      padding: 4px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      gap: 4px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .seg-btn.active {
+      background: var(--bg-control);
+      color: var(--text-primary);
+      box-shadow: inset 0 0 0 1px var(--accent-purple-border);
+    }
+
+    .seg-badge {
+      font-size: 0.74rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-secondary);
+    }
+
+    .seg-btn.active .seg-badge {
+      background: rgba(167, 139, 250, 0.22);
+      color: var(--accent-purple);
+    }
+
+    select.app-select,
+    select.anim-select {
+      background: var(--bg-page);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .tab-bar {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .tab-btn {
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 11px 22px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .tab-btn.active {
+      color: var(--text-primary);
+      background: #232838;
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25);
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px 14px;
+      text-align: center;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease;
+    }
+
+    @keyframes eraSwapFade {
+      0% { opacity: 0.45; transform: translateY(4px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    .era-animating {
+      animation: eraSwapFade 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .map-hover-tip {
+      position: absolute;
+      pointer-events: none;
+      z-index: 650;
+      padding: 5px 9px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #f8fafc;
+      font-size: 0.76rem;
+      font-weight: 500;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      display: none;
+    }
+
+    .kpi-val {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .kpi-lbl {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .section-heading {
+      margin: 28px 0 12px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .section-heading::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border-subtle);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .grid-1 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .chart-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px 12px;
+      min-height: 360px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chart-card.compact {
+      min-height: 320px;
+    }
+
+    .chart-title {
+      margin: 0;
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .chart-subtitle {
+      margin: 2px 0 10px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .chart-plot {
+      width: 100%;
+      flex: 1;
+      min-height: 270px;
+    }
+
+    .empty-state {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      border: 1px dashed var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 24px;
+      text-align: center;
+    }
+
+    .methodology {
+      margin-top: 28px;
+      padding: 16px 18px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    .methodology strong {
+      color: var(--text-primary);
+    }
+
+    /* Tab 2: Growth Animation — compact single-viewport cockpit */
+    .anim-controls {
+      background: linear-gradient(180deg, #211f38 0%, #1b1b2b 100%);
+      border: 1px solid var(--accent-purple-border);
+      border-radius: var(--radius-md);
+      padding: 10px 16px;
+      margin-bottom: 12px;
+    }
+
+    .anim-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .play-btn {
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+      color: #ffffff;
+      border: 2px solid #fbbf24;
+      border-radius: var(--radius-sm);
+      padding: 6px 16px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 0 14px rgba(139, 92, 246, 0.35);
+      min-width: 98px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .play-btn svg {
+      width: 13px;
+      height: 13px;
+      fill: currentColor;
+      flex-shrink: 0;
+    }
+
+    .play-btn:hover {
+      filter: brightness(1.08);
+    }
+
+    .date-slider {
+      flex: 1;
+      min-width: 180px;
+      accent-color: #fbbf24;
+      cursor: pointer;
+    }
+
+    .anim-date {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--accent-amber);
+      min-width: 96px;
+    }
+
+    .anim-inline-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .anim-stats-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 20px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 0.86rem;
+    }
+
+    .anim-stat-val {
+      font-weight: 800;
+      color: var(--accent-purple);
+      margin-right: 4px;
+    }
+
+    .anim-stat-val.green { color: var(--accent-green); }
+    .anim-stat-val.amber { color: var(--accent-amber); }
+
+    .anim-top-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .anim-bottom-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .canvas-card {
+      background: #171726;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .canvas-card .chart-title {
+      font-size: 0.9rem;
+      margin-bottom: 6px;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 215px;
+    }
+
+    .canvas-wrap.top-panel {
+      height: 330px;
+    }
+
+    .canvas-wrap canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .hero-sub {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .map-box {
+      position: relative;
+      width: 100%;
+      height: 500px;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: #111520;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .map-box.anim-map-box {
+      height: 330px;
+    }
+
+    .map-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+      padding: 8px 12px;
+      background: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .map-toolbar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .map-toolbar input[type="range"] {
+      width: 72px;
+      accent-color: #a78bfa;
+    }
+
+    .map-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .map-controls-inline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .canvas-wrap canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .legend-swatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .plotly-warning {
+      display: none;
+      margin-bottom: 16px;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid var(--accent-amber-border);
+      color: var(--accent-amber);
+      font-size: 0.88rem;
+    }
+
+    @media (max-width: 1024px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+      .anim-top-grid { grid-template-columns: 1fr; }
+      .anim-bottom-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 680px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div>
+        <h1>__TITLE__</h1>
+        <div class="header-sub" id="meta-subtitle">Loading telemetry summary…</div>
+      </div>
+      <div class="header-sub" id="meta-range"></div>
+    </header>
+
+    <div class="plotly-warning" id="plotly-warning">
+      Plotly.js could not be loaded from CDN (offline or blocked). KPI cards and Tab 2 (Growth Animation) still work fully offline.
+    </div>
+
+    <section class="hero-grid">
+      <div class="hero-card purple">
+        <div class="hero-value" id="hero-users">0</div>
+        <div class="hero-label">Users</div>
+        <div class="hero-sub" id="hero-users-sub"></div>
+      </div>
+      <div class="hero-card green">
+        <div class="hero-value" id="hero-pings">0</div>
+        <div class="hero-label">Pings (App Opens)</div>
+        <div class="hero-sub" id="hero-pings-sub"></div>
+      </div>
+      <div class="hero-card amber">
+        <div class="hero-value" id="hero-versions">0</div>
+        <div class="hero-label" id="hero-third-label">Countries</div>
+        <div class="hero-sub" id="hero-third-sub"></div>
+      </div>
+    </section>
+
+    <section class="toolbar" aria-label="Dashboard filters">
+      <div class="filter-group" id="era-group" style="display:none;">
+        <span class="filter-label">Dataset</span>
+        <div class="segmented" id="era-toggle" role="group" aria-label="Dataset era filter">
+          <button class="seg-btn active" data-era="combined" type="button">Combined (Est.)</button>
+          <button class="seg-btn" data-era="compare" type="button">Compare V1 &amp; V2</button>
+          <button class="seg-btn" data-era="v2" type="button">V2 Only</button>
+          <button class="seg-btn" data-era="v1" type="button">V1 Only</button>
+        </div>
+      </div>
+
+      <div class="filter-group" id="ver-group">
+        <span class="filter-label">Build Source</span>
+        <div class="segmented" id="verification-toggle" role="group" aria-label="Verification filter">
+          <button class="seg-btn active" data-ver="all" type="button">
+            All <span class="seg-badge" id="badge-all">0</span>
+          </button>
+          <button class="seg-btn" data-ver="verified" type="button">
+            Verified <span class="seg-badge" id="badge-verified">0</span>
+          </button>
+          <button class="seg-btn" data-ver="unverified" type="button">
+            Unverified <span class="seg-badge" id="badge-unverified">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="filter-group" id="app-group">
+        <label class="filter-label" for="app-select">App</label>
+        <select id="app-select" class="app-select">
+          <option value="all">All Apps</option>
+        </select>
+      </div>
+    </section>
+
+    <nav class="tab-bar" role="tablist">
+      <button class="tab-btn active" data-tab="analytics" role="tab" aria-selected="true" type="button">
+        User Analytics
+      </button>
+      <button class="tab-btn" data-tab="animation" role="tab" aria-selected="false" type="button">
+        Growth Animation
+      </button>
+    </nav>
+
+    <!-- TAB 1: USER ANALYTICS -->
+    <main id="tab-analytics" class="tab-panel active">
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-val" id="stat-total-pings">0</div>
+          <div class="kpi-lbl">Total Pings</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" id="stat-unique-users">0</div>
+          <div class="kpi-lbl">Unique Users</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" id="stat-repeat-rate">0%</div>
+          <div class="kpi-lbl">Came Back</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" id="stat-mean-per-user">0</div>
+          <div class="kpi-lbl">Mean Pings / User</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" id="stat-median-per-user">0</div>
+          <div class="kpi-lbl">Median Pings / User</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" id="stat-verified-pct">0%</div>
+          <div class="kpi-lbl">Verified Share</div>
+        </div>
+      </section>
+
+      <div class="grid-1" id="geo-map-section">
+        <div class="chart-card">
+          <div class="map-header-row">
+            <div>
+              <h3 class="chart-title">Global User Map</h3>
+              <p class="chart-subtitle" id="map-subtitle">Approximate user locations (IP geolocated; raw IPs discarded)</p>
+            </div>
+          </div>
+          <div class="map-toolbar">
+            <label><input id="map-show-heat" type="checkbox" checked /> Heatmap</label>
+            <label><input id="map-show-markers" type="checkbox" checked /> Markers</label>
+            <label><input id="map-scale-markers" type="checkbox" checked /> Scale by pings</label>
+            <label id="map-v1-toggle-wrap" style="display:none;"><input id="map-show-v1" type="checkbox" checked /> <span style="color:#94a3b8;">V1 (legacy)</span></label>
+            <label id="map-v2-toggle-wrap" style="display:none;"><input id="map-show-v2" type="checkbox" checked /> <span style="color:#22d3ee;font-weight:700;">V2 (current)</span></label>
+            <label>Colormap
+              <select id="map-colormap" class="anim-select">
+                <option value="plasma" selected>Plasma</option>
+                <option value="viridis">Viridis</option>
+                <option value="inferno">Inferno</option>
+                <option value="magma">Magma</option>
+              </select>
+            </label>
+            <label>Opacity <input id="map-heat-opacity" type="range" min="0.15" max="1" step="0.05" value="0.72" /></label>
+            <label>Basemap
+              <select id="map-basemap" class="anim-select">
+                <option value="dark" selected>Dark Gray</option>
+                <option value="light">Light Gray</option>
+                <option value="street">Street Map</option>
+                <option value="none">None</option>
+              </select>
+            </label>
+          </div>
+          <div id="world-map" class="map-box"></div>
+        </div>
+      </div>
+
+      <h2 class="section-heading">Growth &amp; Activity Over Time</h2>
+      <div class="grid-2">
+        <div class="chart-card">
+          <h3 class="chart-title">Total Users Over Time</h3>
+          <p class="chart-subtitle">Running total of unique anonymous user IDs</p>
+          <div class="chart-plot" id="chart-cum-users"></div>
+        </div>
+        <div class="chart-card">
+          <h3 class="chart-title">New Users Each Day</h3>
+          <p class="chart-subtitle">Dots = daily, bands = weekly (dark) and monthly (light) averages &plusmn; 1 SD</p>
+          <div class="chart-plot" id="chart-new-users"></div>
+        </div>
+        <div class="chart-card">
+          <h3 class="chart-title">Total Activity Over Time</h3>
+          <p class="chart-subtitle">Running total of all telemetry pings</p>
+          <div class="chart-plot" id="chart-cum-pings"></div>
+        </div>
+        <div class="chart-card">
+          <h3 class="chart-title">Daily Activity</h3>
+          <p class="chart-subtitle">Dots = daily, bands = weekly (dark) and monthly (light) averages &plusmn; 1 SD</p>
+          <div class="chart-plot" id="chart-daily-pings"></div>
+        </div>
+      </div>
+
+      <h2 class="section-heading">Retention &amp; Engagement</h2>
+      <div class="grid-2">
+        <div class="chart-card">
+          <h3 class="chart-title">How Often Do Users Return?</h3>
+          <p class="chart-subtitle">Log-log distribution of pings per user, colored by engagement tier</p>
+          <div class="chart-plot" id="chart-return-scatter"></div>
+        </div>
+        <div class="chart-card">
+          <h3 class="chart-title">Types of Users</h3>
+          <p class="chart-subtitle">Users grouped by total check-in count</p>
+          <div class="chart-plot" id="chart-user-tiers"></div>
+        </div>
+      </div>
+      <div class="grid-1">
+        <div class="chart-card compact">
+          <h3 class="chart-title">User Lifespan</h3>
+          <p class="chart-subtitle" id="lifespan-subtitle">Elapsed time between first and most recent ping per user</p>
+          <div class="chart-plot" id="chart-lifespan"></div>
+        </div>
+      </div>
+
+      <h2 class="section-heading">Temporal Patterns</h2>
+      <div class="grid-2">
+        <div class="chart-card compact">
+          <h3 class="chart-title">What Time of Day?</h3>
+          <p class="chart-subtitle">Activity by hour (UTC)</p>
+          <div class="chart-plot" id="chart-hourly"></div>
+        </div>
+        <div class="chart-card compact">
+          <h3 class="chart-title">Which Days Are Busiest?</h3>
+          <p class="chart-subtitle">Total activity by day of the week (UTC)</p>
+          <div class="chart-plot" id="chart-weekday"></div>
+        </div>
+      </div>
+
+      <h2 class="section-heading">Apps, Versions &amp; Events</h2>
+      <div class="grid-1">
+        <div class="chart-card">
+          <h3 class="chart-title">Version Adoption Over Time</h3>
+          <p class="chart-subtitle">Daily pings stacked by app version (top versions + Other)</p>
+          <div class="chart-plot" id="chart-version-time"></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="chart-card compact">
+          <h3 class="chart-title">Top App Versions</h3>
+          <p class="chart-subtitle">Unique users and pings per version</p>
+          <div class="chart-plot" id="chart-by-version"></div>
+        </div>
+        <div class="chart-card compact">
+          <h3 class="chart-title">Apps &amp; Event Types</h3>
+          <p class="chart-subtitle">Event breakdown across instrumented telemetry hooks</p>
+          <div class="chart-plot" id="chart-by-event"></div>
+        </div>
+      </div>
+
+      <h2 class="section-heading">Platform &amp; Hardware Profile</h2>
+      <div class="grid-2">
+        <div class="chart-card compact">
+          <h3 class="chart-title">Operating System Distribution</h3>
+          <p class="chart-subtitle">Unique users by OS family</p>
+          <div class="chart-plot" id="chart-by-os"></div>
+        </div>
+        <div class="chart-card compact">
+          <h3 class="chart-title">Architecture &amp; Python Runtime</h3>
+          <p class="chart-subtitle">Unique users reporting CPU architecture and Python version</p>
+          <div class="chart-plot" id="chart-arch-py"></div>
+        </div>
+        <div class="chart-card compact">
+          <h3 class="chart-title">System RAM Distribution</h3>
+          <p class="chart-subtitle" id="ram-subtitle">Deduplicated per unique user from latest app_opened specs</p>
+          <div class="chart-plot" id="chart-ram"></div>
+        </div>
+        <div class="chart-card compact">
+          <h3 class="chart-title">Physical CPU Cores</h3>
+          <p class="chart-subtitle">Deduplicated per unique user from latest app_opened specs</p>
+          <div class="chart-plot" id="chart-cpu"></div>
+        </div>
+      </div>
+
+      <h2 class="section-heading">Countries &amp; Geographic Reach</h2>
+      <div class="grid-1">
+        <div class="chart-card">
+          <div class="map-header-row">
+            <div>
+              <h3 class="chart-title" id="country-chart-title">Where Are Our Users?</h3>
+              <p class="chart-subtitle" id="country-chart-subtitle">All countries by geolocated unique users</p>
+            </div>
+            <div class="map-controls-inline">
+              <input id="country-search" type="search" placeholder="Filter countries..." style="background:var(--bg-page);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:8px;padding:6px 11px;font-size:0.86rem;min-width:210px;" />
+            </div>
+          </div>
+          <div class="chart-plot" id="chart-by-country"></div>
+        </div>
+      </div>
+
+      <div class="methodology" id="methodology-note"></div>
+    </main>
+
+    <!-- TAB 2: GROWTH ANIMATION -->
+    <section id="tab-animation" class="tab-panel">
+      <div class="anim-controls">
+        <div class="anim-row">
+          <button id="play-btn" class="play-btn" type="button"><svg viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg><span>Play</span></button>
+          <input id="date-slider" class="date-slider" type="range" min="0" max="0" value="0" />
+          <span id="anim-date" class="anim-date">&mdash;</span>
+
+          <label class="anim-inline-label">
+            Speed
+            <select id="anim-speed" class="anim-select">
+              <option value="1">1&times;</option>
+              <option value="2">2&times;</option>
+              <option value="5" selected>5&times;</option>
+              <option value="10">10&times;</option>
+            </select>
+          </label>
+
+          <label class="anim-inline-label">
+            Smooth
+            <select id="anim-smooth" class="anim-select">
+              <option value="1">Off</option>
+              <option value="7">7d</option>
+              <option value="14">14d</option>
+              <option value="30" selected>30d</option>
+            </select>
+          </label>
+
+          <label class="anim-inline-label">
+            <input id="anim-loop" type="checkbox" /> Loop
+          </label>
+        </div>
+
+        <div class="anim-stats-bar">
+          <span><span class="anim-stat-val" id="anim-stat-users">0</span>users</span>
+          <span><span class="anim-stat-val green" id="anim-stat-pings">0</span>pings</span>
+          <span><span class="anim-stat-val amber" id="anim-stat-countries">0</span>countries</span>
+          <span><span class="anim-stat-val amber" id="anim-stat-versions">0</span>active versions</span>
+          <span><span class="anim-stat-val" id="anim-stat-day-pings">0</span>pings on day</span>
+        </div>
+      </div>
+
+      <div class="anim-top-grid">
+        <div class="canvas-card" id="anim-map-section">
+          <h3 class="chart-title">Global Growth Map</h3>
+          <div id="anim-world-map" class="map-box anim-map-box"></div>
+        </div>
+        <div class="canvas-card">
+          <h3 class="chart-title">Cumulative Totals</h3>
+          <div class="canvas-wrap top-panel">
+            <canvas id="canvas-cumulative"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="anim-bottom-grid">
+        <div class="canvas-card">
+          <h3 class="chart-title">New Users / Day</h3>
+          <div class="canvas-wrap">
+            <canvas id="canvas-spiral-users"></canvas>
+          </div>
+        </div>
+        <div class="canvas-card">
+          <h3 class="chart-title">Daily Pings</h3>
+          <div class="canvas-wrap">
+            <canvas id="canvas-spiral-pings"></canvas>
+          </div>
+        </div>
+        <div class="canvas-card">
+          <h3 class="chart-title">Version Wave</h3>
+          <div class="canvas-wrap">
+            <canvas id="canvas-version-wave"></canvas>
+          </div>
+          <div class="legend-bar" id="wave-legend"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  __EMBEDDED_DATA__
+
+  <script>
+    (function () {
+      const EXTERNAL_JSON_URL = __EXTERNAL_JSON_URL__;
+      const VERSION_PALETTE = [
+        "#a78bfa", "#34d399", "#fbbf24", "#22d3ee",
+        "#f472b6", "#60a5fa", "#fb923c", "#c084fc", "#94a3b8"
+      ];
+
+      let DATA = null;
+      let currentEra = "v2";
+      let currentVer = "all";
+      let currentApp = "all";
+      let currentTab = "analytics";
+      let mergedMapCache = {};
+
+      // Animation state
+      let animIdx = 0;
+      let animPlaying = false;
+      let animRaf = null;
+      let animLastTick = 0;
+      let animAccum = 0;
+
+      // Leaflet map instances & custom heatmap canvas overlay
+      let worldMap = null;
+      let worldTileLayer = null;
+      let worldHeatLayer = null;
+      let worldMarkerLayer = null;
+      let worldHoverTip = null;
+      let animMap = null;
+      let animTileLayer = null;
+      let animCanvasLayer = null;
+      let animPointData = [];
+      let animPoolKey = "";
+      const animPointCache = {};
+      let analyticsDirty = false;
+      let animationDirty = false;
+      let chartQueueToken = 0;
+      let animTransitionRaf = null;
+      let animTransitionAlpha = 1;
+
+      const COLORMAPS = {
+        plasma: [[13,8,135],[126,3,168],[204,71,120],[248,149,64],[240,249,33]],
+        viridis: [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]],
+        inferno: [[0,0,4],[87,16,110],[188,55,84],[249,142,9],[252,255,164]],
+        magma: [[0,0,4],[81,18,124],[183,55,121],[252,137,97],[252,253,191]]
+      };
+
+      function buildColorLUT(name) {
+        const stops = COLORMAPS[name] || COLORMAPS.plasma;
+        const lut = new Uint8ClampedArray(256 * 4);
+        for (let i = 0; i < 256; i++) {
+          const t = i / 255;
+          const s = t * (stops.length - 1);
+          const idx = Math.min(stops.length - 2, Math.floor(s));
+          const f = s - idx;
+          const c0 = stops[idx], c1 = stops[idx + 1];
+          lut[i * 4] = Math.round(c0[0] + (c1[0] - c0[0]) * f);
+          lut[i * 4 + 1] = Math.round(c0[1] + (c1[1] - c0[1]) * f);
+          lut[i * 4 + 2] = Math.round(c0[2] + (c1[2] - c0[2]) * f);
+          // Smooth alpha ramp so low density fades cleanly into the dark basemap
+          lut[i * 4 + 3] = i < 6 ? 0 : Math.min(255, Math.round(Math.pow(t, 0.7) * 245));
+        }
+        return lut;
+      }
+
+      function createHeatmapOverlay(map) {
+        const Overlay = window.L.Layer.extend({
+          initialize() {
+            this._pts = [];
+            this._colormap = "plasma";
+            this._opacity = 0.72;
+            this._visible = true;
+            this._lut = buildColorLUT("plasma");
+            this._kernel = null;
+            this._lastKey = "";
+          },
+          onAdd(m) {
+            this._map = m;
+            this._canvas = window.L.DomUtil.create("canvas", "leaflet-zoom-animated");
+            this._canvas.style.pointerEvents = "none";
+            this._canvas.style.position = "absolute";
+            this._canvas.style.transition = "opacity 220ms ease";
+            m.getPanes().overlayPane.appendChild(this._canvas);
+            m.on("moveend zoomend resize viewreset", this._redraw, this);
+            this._redraw();
+          },
+          onRemove(m) {
+            m.off("moveend zoomend resize viewreset", this._redraw, this);
+            if (this._canvas && this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
+          },
+          setData(pts, opts = {}) {
+            const nextPts = pts || [];
+            const nextMap = opts.colormap || this._colormap;
+            const nextVis = opts.visible !== undefined ? opts.visible : this._visible;
+            const nextOp = opts.opacity !== undefined ? opts.opacity : this._opacity;
+            const dataKey = opts.key || `${nextPts.length}:${nextMap}:${nextVis}`;
+
+            const sameRaster = dataKey === this._lastKey && nextPts.length === this._pts.length;
+            this._pts = nextPts;
+            if (nextMap !== this._colormap) {
+              this._colormap = nextMap;
+              this._lut = buildColorLUT(this._colormap);
+            }
+            this._opacity = nextOp;
+            this._visible = nextVis;
+
+            if (sameRaster && this._canvas) {
+              this._canvas.style.opacity = String(this._visible ? this._opacity : 0);
+              return;
+            }
+            this._lastKey = dataKey;
+            this._redraw();
+          },
+          _getKernel(r) {
+            if (this._kernel && this._kernel.width === r * 2) return this._kernel;
+            const c = document.createElement("canvas");
+            c.width = c.height = r * 2;
+            const g = c.getContext("2d");
+            const grad = g.createRadialGradient(r, r, 0, r, r, r);
+            grad.addColorStop(0, "rgba(0,0,0,1)");
+            grad.addColorStop(0.45, "rgba(0,0,0,0.45)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            g.fillStyle = grad;
+            g.fillRect(0, 0, r * 2, r * 2);
+            this._kernel = c;
+            return c;
+          },
+          _redraw() {
+            if (!this._map || !this._canvas) return;
+            const size = this._map.getSize();
+            const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+            window.L.DomUtil.setPosition(this._canvas, topLeft);
+            this._canvas.width = size.x;
+            this._canvas.height = size.y;
+            this._canvas.style.opacity = String(this._opacity);
+            const ctx = this._canvas.getContext("2d");
+            ctx.clearRect(0, 0, size.x, size.y);
+            if (!this._visible || !this._pts.length || size.x === 0 || size.y === 0) return;
+
+            const zoom = this._map.getZoom();
+            const radius = Math.max(10, Math.min(28, Math.round(12 + zoom * 2.5)));
+            const kernel = this._getKernel(radius);
+            const intensity = this._pts.length > 5000 ? 0.08 : this._pts.length > 1000 ? 0.14 : 0.25;
+
+            ctx.globalAlpha = intensity;
+            for (let i = 0; i < this._pts.length; i++) {
+              const pt = this._pts[i];
+              const p = this._map.latLngToContainerPoint([pt.lat, pt.lon]);
+              if (p.x < -radius || p.y < -radius || p.x > size.x + radius || p.y > size.y + radius) continue;
+              ctx.drawImage(kernel, p.x - radius, p.y - radius);
+            }
+            ctx.globalAlpha = 1;
+
+            const img = ctx.getImageData(0, 0, size.x, size.y);
+            const d = img.data;
+            const lut = this._lut;
+            for (let i = 0; i < d.length; i += 4) {
+              const a = d[i + 3];
+              if (a > 0) {
+                const j = a * 4;
+                d[i] = lut[j];
+                d[i + 1] = lut[j + 1];
+                d[i + 2] = lut[j + 2];
+                d[i + 3] = lut[j + 3];
+              }
+            }
+            ctx.putImageData(img, 0, 0);
+          }
+        });
+        return new Overlay().addTo(map);
+      }
+
+      function createWorldMarkerOverlay(map) {
+        if (!window.L || !map) return null;
+        const Overlay = window.L.Layer.extend({
+          initialize() {
+            this._pts = [];
+            this._visible = true;
+            this._scaleByCount = true;
+            this._isDual = false;
+            this._projected = [];
+          },
+          onAdd(m) {
+            this._map = m;
+            this._canvas = window.L.DomUtil.create("canvas", "leaflet-zoom-animated");
+            this._canvas.style.pointerEvents = "none";
+            this._canvas.style.position = "absolute";
+            this._canvas.style.transition = "opacity 220ms ease";
+            m.getPanes().overlayPane.appendChild(this._canvas);
+            m.on("move zoom resize viewreset", this._redraw, this);
+            m.on("mousemove", this._onHover, this);
+            m.on("mouseout", this._onOut, this);
+            this._redraw();
+          },
+          onRemove(m) {
+            m.off("move zoom resize viewreset", this._redraw, this);
+            m.off("mousemove", this._onHover, this);
+            m.off("mouseout", this._onOut, this);
+            if (this._canvas && this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
+          },
+          setData(pts, opts = {}) {
+            this._pts = pts || [];
+            this._visible = opts.visible !== undefined ? opts.visible : true;
+            this._scaleByCount = opts.scaleByCount !== undefined ? opts.scaleByCount : true;
+            this._isDual = !!opts.isDual;
+            if (this._canvas && opts.animate) {
+              this._canvas.style.opacity = "0.25";
+              requestAnimationFrame(() => { if (this._canvas) this._canvas.style.opacity = "1"; });
+            }
+            this._redraw();
+          },
+          _redraw() {
+            if (!this._map || !this._canvas) return;
+            const size = this._map.getSize();
+            const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+            window.L.DomUtil.setPosition(this._canvas, topLeft);
+            const dpr = window.devicePixelRatio || 1;
+            const w = Math.max(1, size.x);
+            const h = Math.max(1, size.y);
+            if (this._canvas.width !== Math.floor(w * dpr) || this._canvas.height !== Math.floor(h * dpr)) {
+              this._canvas.width = Math.floor(w * dpr);
+              this._canvas.height = Math.floor(h * dpr);
+              this._canvas.style.width = `${w}px`;
+              this._canvas.style.height = `${h}px`;
+            }
+            const ctx = this._canvas.getContext("2d");
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, w, h);
+            this._projected = [];
+            if (!this._visible || !this._pts.length) return;
+
+            const scaleByCount = this._scaleByCount;
+            const isDual = this._isDual;
+
+            const drawPass = (eraFilter, fillStyle, strokeStyle, alpha) => {
+              ctx.globalAlpha = alpha;
+              ctx.fillStyle = fillStyle;
+              ctx.strokeStyle = strokeStyle;
+              ctx.lineWidth = eraFilter === "v2" && isDual ? 0.6 : 0.4;
+              ctx.beginPath();
+              for (let i = 0; i < this._pts.length; i++) {
+                const pt = this._pts[i];
+                if (eraFilter && pt.era !== eraFilter) continue;
+                const p = this._map.latLngToContainerPoint([pt._jLat, pt._jLon]);
+                if (p.x < -8 || p.x > w + 8 || p.y < -8 || p.y > h + 8) continue;
+                const isV2 = pt.era === "v2";
+                const r = scaleByCount
+                  ? Math.min(isV2 ? 4.2 : 3.0, (isV2 ? 1.5 : 1.1) + Math.log2(Math.max(1, pt.count)) * (isV2 ? 0.55 : 0.4))
+                  : (isV2 ? 1.9 : 1.3);
+                ctx.moveTo(p.x + r, p.y);
+                ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+                this._projected.push(p.x, p.y, i);
+              }
+              ctx.fill();
+              ctx.stroke();
+            };
+
+            if (isDual) {
+              drawPass("v1", "#0b0f19", "rgba(255,255,255,0.28)", 0.48);
+              drawPass("v2", "#22d3ee", "rgba(15,23,42,0.85)", 0.88);
+            } else {
+              drawPass(null, "#0b0f19", "rgba(255,255,255,0.45)", 0.68);
+            }
+            ctx.globalAlpha = 1;
+          },
+          _onHover(e) {
+            if (!worldHoverTip || !this._visible || !this._projected.length) return;
+            const mx = e.containerPoint.x;
+            const my = e.containerPoint.y;
+            let bestIdx = -1;
+            let bestD2 = 64; // 8px hit radius
+            const arr = this._projected;
+            for (let k = arr.length - 3; k >= 0; k -= 3) {
+              const dx = arr[k] - mx;
+              const dy = arr[k + 1] - my;
+              const d2 = dx * dx + dy * dy;
+              if (d2 < bestD2) {
+                bestD2 = d2;
+                bestIdx = arr[k + 2];
+                if (d2 < 4) break;
+              }
+            }
+            if (bestIdx >= 0) {
+              const pt = this._pts[bestIdx];
+              const place = [pt.city, pt.region, pt.country].filter(Boolean).join(", ");
+              worldHoverTip.textContent = `${pt.era.toUpperCase()} · ${place} · ${fmtInt(pt.count)} ping${pt.count === 1 ? "" : "s"}`;
+              worldHoverTip.style.left = `${mx + 12}px`;
+              worldHoverTip.style.top = `${Math.max(8, my - 28)}px`;
+              worldHoverTip.style.display = "block";
+            } else {
+              worldHoverTip.style.display = "none";
+            }
+          },
+          _onOut() {
+            if (worldHoverTip) worldHoverTip.style.display = "none";
+          }
+        });
+        return new Overlay().addTo(map);
+      }
+
+      const BASEMAPS = {
+        dark: {
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+          attr: "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ"
+        },
+        light: {
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+          attr: "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ"
+        },
+        street: {
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+          attr: "Tiles &copy; Esri"
+        }
+      };
+
+      function fmtCompact(n) {
+        if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M";
+        if (n >= 10_000) return (n / 1_000).toFixed(1) + "K";
+        if (n >= 1_000) return (n / 1_000).toFixed(2).replace(/\.00$/, "") + "K";
+        return String(n);
+      }
+
+      function fmtInt(n) {
+        return Number(n || 0).toLocaleString();
+      }
+
+      function getV2Slice(ver = currentVer, app = currentApp) {
+        if (!DATA || !DATA.slices) return null;
+        return DATA.slices[`${ver}::${app}`] || DATA.slices["all::all"] || null;
+      }
+
+      function getV1Slice() {
+        return (DATA && DATA.v1_slice) || null;
+      }
+
+      function getCombinedSlice(ver = currentVer, app = currentApp) {
+        if (!DATA || !DATA.combined_slices) return null;
+        return DATA.combined_slices[`${ver}::${app}`] || DATA.combined_slices["all::all"] || null;
+      }
+
+      function getSlice(ver = currentVer, app = currentApp, era = currentEra) {
+        if (era === "v1") return getV1Slice();
+        if ((era === "combined" || era === "compare") && getCombinedSlice(ver, app)) {
+          return getCombinedSlice(ver, app);
+        }
+        return getV2Slice(ver, app);
+      }
+
+      function getMapPoints(ver = currentVer, app = currentApp, era = currentEra) {
+        const key = `${era}::${ver}::${app}`;
+        if (mergedMapCache[key]) return mergedMapCache[key];
+        const decorate = (arr, eraTag) => arr.map((p, idx) => ({
+          ...p,
+          era: eraTag,
+          _jLat: p.lat + (((idx * 2654435761 % 1000) / 1000) - 0.5) * 0.14,
+          _jLon: p.lon + (((idx * 1597334677 % 1000) / 1000) - 0.5) * 0.14
+        }));
+        let pts = [];
+        if (era === "v1") {
+          pts = decorate((getV1Slice() && getV1Slice().map_data) || [], "v1");
+        } else if ((era === "compare" || era === "combined") && getV1Slice()) {
+          const dualKey = `dual::${ver}::${app}`;
+          if (!mergedMapCache[dualKey]) {
+            const v1Pts = decorate(getV1Slice().map_data || [], "v1");
+            const v2Pts = decorate((getV2Slice(ver, app) && getV2Slice(ver, app).map_data) || [], "v2");
+            mergedMapCache[dualKey] = v1Pts.concat(v2Pts).sort((a, b) => (a.first_date < b.first_date ? -1 : a.first_date > b.first_date ? 1 : 0));
+          }
+          pts = mergedMapCache[dualKey];
+        } else {
+          pts = decorate((getV2Slice(ver, app) && getV2Slice(ver, app).map_data) || [], "v2");
+        }
+        mergedMapCache[key] = pts;
+        return pts;
+      }
+
+      function basePlotlyLayout(overrides = {}) {
+        return Object.assign({
+          paper_bgcolor: "rgba(0,0,0,0)",
+          plot_bgcolor: "rgba(0,0,0,0)",
+          font: { color: "#cbd5e1", family: "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif", size: 12 },
+          margin: { l: 52, r: 20, t: 12, b: 42 },
+          transition: { duration: 240, easing: "cubic-in-out" },
+          xaxis: { gridcolor: "rgba(255,255,255,0.06)", zerolinecolor: "rgba(255,255,255,0.12)" },
+          yaxis: { gridcolor: "rgba(255,255,255,0.06)", zerolinecolor: "rgba(255,255,255,0.12)" },
+          legend: { orientation: "h", yanchor: "bottom", y: 1.02, xanchor: "right", x: 1, font: { size: 11 } },
+          hoverlabel: { bgcolor: "#1e293b", bordercolor: "#475569", font: { color: "#f8fafc" } }
+        }, overrides);
+      }
+
+      const PLOTLY_CONFIG = { responsive: true, displaylogo: false };
+
+      function isNearViewport(el) {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.bottom >= -250 && r.top <= (window.innerHeight || 900) + 250;
+      }
+
+      function triggerSwapAnim(el) {
+        if (!el) return;
+        el.classList.remove("era-animating");
+        void el.offsetWidth;
+        el.classList.add("era-animating");
+      }
+
+      function showEmpty(elId, message) {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        if (window.Plotly && el._fullLayout) {
+          try { window.Plotly.purge(el); } catch (_) {}
+        }
+        el.innerHTML = `<div class="empty-state">${message}</div>`;
+      }
+
+      let pendingChartTasks = [];
+      let chartQueueBatching = false;
+
+      function resetChartQueue() {
+        chartQueueToken++;
+        pendingChartTasks = [];
+        chartQueueBatching = true;
+      }
+
+      function enqueueOrRunChart(elId, fn) {
+        const el = document.getElementById(elId);
+        if (!chartQueueBatching || isNearViewport(el)) {
+          fn();
+        } else {
+          pendingChartTasks.push(fn);
+        }
+      }
+
+      function flushChartQueue() {
+        chartQueueBatching = false;
+        const tasks = pendingChartTasks;
+        pendingChartTasks = [];
+        if (!tasks.length) return;
+        const token = chartQueueToken;
+        let cursor = 0;
+        function pump() {
+          if (token !== chartQueueToken) return;
+          const end = Math.min(tasks.length, cursor + 2);
+          while (cursor < end) {
+            tasks[cursor++]();
+          }
+          if (cursor < tasks.length) requestAnimationFrame(pump);
+        }
+        requestAnimationFrame(pump);
+      }
+
+      function plotOrEmpty(elId, traces, layout, isEmpty, emptyMsg) {
+        const run = () => {
+          if (!window.Plotly) {
+            showEmpty(elId, "Plotly.js unavailable offline.");
+            return;
+          }
+          if (isEmpty) {
+            showEmpty(elId, emptyMsg || "No data for this filter.");
+            return;
+          }
+          const el = document.getElementById(elId);
+          if (!el) return;
+          if (!el._fullLayout) {
+            el.innerHTML = "";
+          }
+          window.Plotly.react(el, traces, basePlotlyLayout(layout), PLOTLY_CONFIG);
+          if (isNearViewport(el)) {
+            triggerSwapAnim(el);
+          }
+        };
+        enqueueOrRunChart(elId, run);
+      }
+
+      function updateBadges() {
+        for (const mode of ["all", "verified", "unverified"]) {
+          const s = getSlice(mode, currentApp, "v2");
+          const badge = document.getElementById(`badge-${mode}`);
+          if (badge && s) badge.textContent = fmtCompact(s.stats.total_pings);
+        }
+        const isV1Only = currentEra === "v1";
+        document.getElementById("ver-group").style.opacity = isV1Only ? "0.45" : "1";
+        document.getElementById("app-group").style.opacity = isV1Only ? "0.45" : "1";
+      }
+
+      function renderAnalytics() {
+        analyticsDirty = false;
+        resetChartQueue();
+        const isCompare = currentEra === "compare" && !!getV1Slice();
+        const isCombined = currentEra === "combined" && !!getCombinedSlice();
+        const v1 = isCompare || currentEra === "v1" ? getV1Slice() : null;
+        const v2 = isCompare || currentEra === "v2" ? getV2Slice() : null;
+        const primary = isCombined ? getCombinedSlice() : (v2 || v1);
+        if (!primary) return;
+
+        document.querySelectorAll(".hero-card, .kpi-card").forEach(card => {
+          if (isNearViewport(card)) triggerSwapAnim(card);
+        });
+
+        const hasBothEras = (isCompare || isCombined) && !!getV1Slice();
+        document.getElementById("map-v1-toggle-wrap").style.display = hasBothEras ? "inline-flex" : "none";
+        document.getElementById("map-v2-toggle-wrap").style.display = hasBothEras ? "inline-flex" : "none";
+
+        if (isCompare && v1 && v2) {
+          const s1 = v1.stats, s2 = v2.stats;
+          document.getElementById("hero-users").textContent = `${fmtCompact(s1.unique_users)} / ${fmtCompact(s2.unique_users)}`;
+          document.getElementById("hero-users-sub").textContent = "V1 (IP-based) / V2 (UUID-based) — independent";
+          document.getElementById("hero-pings").textContent = `${fmtCompact(s1.total_pings)} / ${fmtCompact(s2.total_pings)}`;
+          document.getElementById("hero-pings-sub").textContent = "V1 pings / V2 app_opened pings";
+          document.getElementById("hero-versions").textContent = `${fmtInt(s1.countries)} / ${fmtInt(s2.countries)}`;
+          document.getElementById("hero-third-label").textContent = "Countries (V1 / V2)";
+          document.getElementById("hero-third-sub").textContent = "V1 (all time) / V2 (last 30d recovered)";
+
+          document.getElementById("stat-total-pings").textContent = `${fmtCompact(s1.total_pings)} | ${fmtCompact(s2.total_pings)}`;
+          document.getElementById("stat-unique-users").textContent = `${fmtCompact(s1.unique_users)} | ${fmtCompact(s2.unique_users)}`;
+          document.getElementById("stat-repeat-rate").textContent = `${s1.repeat_rate.toFixed(1)}% | ${s2.repeat_rate.toFixed(1)}%`;
+          document.getElementById("stat-mean-per-user").textContent = `${s1.mean_per_user.toFixed(2)} | ${s2.mean_per_user.toFixed(2)}`;
+          document.getElementById("stat-median-per-user").textContent = `${s1.median_per_user} | ${s2.median_per_user}`;
+          document.getElementById("stat-verified-pct").textContent = `${s2.verified_pct.toFixed(1)}%`;
+          document.getElementById("meta-range").textContent = `V1: ${s1.first_date} to ${s1.last_date} · V2: ${s2.first_date || "—"} to ${s2.last_date || "—"}`;
+        } else {
+          const st = primary.stats;
+          const overlapPct = ((st.v1_v2_overlap_rate || 0) * 100).toFixed(1);
+          document.getElementById("hero-users").textContent = isCombined ? `~${fmtCompact(st.unique_users)}` : fmtCompact(st.unique_users);
+          document.getElementById("hero-users-sub").textContent = isCombined
+            ? `Est. combined V1 + V2 (${overlapPct}% IP overlap discounted; -${fmtInt(st.v2_users_discounted || 0)} V2)`
+            : (currentEra === "v1" ? "V1 unique IPs" : "V2 anonymous user IDs");
+          document.getElementById("hero-pings").textContent = fmtCompact(st.total_pings);
+          document.getElementById("hero-pings-sub").textContent = isCombined
+            ? "Total app opens (V1 + V2)"
+            : (currentEra === "v1" ? "V1 total pings" : "V2 app_opened pings");
+          if ((st.countries || 0) > 0) {
+            document.getElementById("hero-versions").textContent = fmtInt(st.countries);
+            document.getElementById("hero-third-label").textContent = "Countries";
+            document.getElementById("hero-third-sub").textContent = `${fmtInt(st.users_with_geo)} geolocated users`;
+          } else {
+            document.getElementById("hero-versions").textContent = fmtInt(st.version_count);
+            document.getElementById("hero-third-label").textContent = "App Versions";
+            document.getElementById("hero-third-sub").textContent = "";
+          }
+
+          document.getElementById("stat-total-pings").textContent = fmtInt(st.total_pings);
+          document.getElementById("stat-unique-users").textContent = isCombined ? `~${fmtInt(st.unique_users)}` : fmtInt(st.unique_users);
+          document.getElementById("stat-repeat-rate").textContent = `${st.repeat_rate.toFixed(1)}%`;
+          document.getElementById("stat-mean-per-user").textContent = st.mean_per_user.toFixed(2);
+          document.getElementById("stat-median-per-user").textContent = String(st.median_per_user);
+          document.getElementById("stat-verified-pct").textContent = `${st.verified_pct.toFixed(1)}%`;
+          document.getElementById("meta-range").textContent = st.first_date
+            ? `${st.first_date} to ${st.last_date} (${fmtInt(st.active_days)} active days)`
+            : "No events in selected slice";
+        }
+
+        enqueueOrRunChart("world-map", () => renderWorldMap(primary));
+
+        const ts1 = (v1 && v1.time_series) || [];
+        const ts2 = (v2 && v2.time_series) || [];
+        const tsCombined = isCombined ? (primary.time_series || []) : [];
+
+        // 1. Cumulative Users
+        const cumUserTraces = [];
+        if (isCombined && tsCombined.length) {
+          cumUserTraces.push({
+            x: tsCombined.map(d => d.date), y: tsCombined.map(d => d.cumulative_users),
+            type: "scatter", mode: "lines", fill: "tozeroy",
+            line: { color: "#22d3ee", width: 3.0 }, fillcolor: "rgba(34, 211, 238, 0.22)",
+            name: "Combined Est. Users (V1 + V2)"
+          });
+        } else {
+          if (v1 && ts1.length) {
+            cumUserTraces.push({
+              x: ts1.map(d => d.date), y: ts1.map(d => d.cumulative_users),
+              type: "scatter", mode: "lines", fill: "tozeroy",
+              line: { color: "#8b9cc0", width: 2.0 }, fillcolor: "rgba(139, 156, 192, 0.14)",
+              name: "V1 Users (legacy IP)"
+            });
+          }
+          if (v2 && ts2.length) {
+            cumUserTraces.push({
+              x: ts2.map(d => d.date), y: ts2.map(d => d.cumulative_users),
+              type: "scatter", mode: "lines", fill: "tozeroy",
+              line: { color: "#22d3ee", width: 3.0 }, fillcolor: "rgba(34, 211, 238, 0.24)",
+              name: "V2 Users (SkellyPings)"
+            });
+          }
+        }
+        plotOrEmpty("chart-cum-users", cumUserTraces, { yaxis: { title: "Total Users", gridcolor: "rgba(255,255,255,0.06)" } }, cumUserTraces.length === 0);
+
+        // 2. New Users Each Day (V2 prioritized in foreground, V1 readable secondary)
+        const newUserTraces = [];
+        if (isCompare && v1 && v2) {
+          if (ts1.length) newUserTraces.push(
+            { x: ts1.map(d => d.date), y: ts1.map(d => d.new_users), type: "scatter", mode: "markers", marker: { size: 2.5, color: "rgba(139,156,192,0.38)" }, name: "V1 Daily" },
+            { x: ts1.map(d => d.date), y: ts1.map(d => d.avg_30d_new_users), type: "scatter", mode: "lines", line: { color: "#8b9cc0", width: 2.0 }, name: "V1 30d Avg" }
+          );
+          if (ts2.length) newUserTraces.push(
+            { x: ts2.map(d => d.date), y: ts2.map(d => d.new_users), type: "scatter", mode: "markers", marker: { size: 3.5, color: "rgba(34,211,238,0.52)" }, name: "V2 Daily" },
+            { x: ts2.map(d => d.date), y: ts2.map(d => d.avg_30d_new_users), type: "scatter", mode: "lines", line: { color: "#22d3ee", width: 3.0 }, name: "V2 30d Avg" }
+          );
+        } else {
+          const ts = primary.time_series || [];
+          const dates = ts.map(d => d.date);
+          if (ts.length) newUserTraces.push(...buildRollingTraces(
+            dates, ts.map(d => d.new_users), ts.map(d => d.avg_7d_new_users), ts.map(d => d.sd_7d_new_users),
+            ts.map(d => d.avg_30d_new_users), ts.map(d => d.sd_30d_new_users),
+            currentEra === "v1" ? "#8b9cc0" : "#22d3ee",
+            currentEra === "v1" ? "rgba(139,156,192,0.22)" : "rgba(34,211,238,0.22)",
+            currentEra === "v1" ? "rgba(139,156,192,0.10)" : "rgba(34,211,238,0.10)"
+          ));
+        }
+        plotOrEmpty("chart-new-users", newUserTraces, { yaxis: { title: "New Users", rangemode: "tozero", gridcolor: "rgba(255,255,255,0.06)" } }, newUserTraces.length === 0);
+
+        // 3. Cumulative Pings
+        const cumPingTraces = [];
+        if (isCombined && tsCombined.length) {
+          cumPingTraces.push({
+            x: tsCombined.map(d => d.date), y: tsCombined.map(d => d.cumulative_pings),
+            type: "scatter", mode: "lines", fill: "tozeroy",
+            line: { color: "#34d399", width: 3.0 }, fillcolor: "rgba(52, 211, 153, 0.22)",
+            name: "Combined Pings (V1 + V2)"
+          });
+        } else {
+          if (v1 && ts1.length) {
+            cumPingTraces.push({
+              x: ts1.map(d => d.date), y: ts1.map(d => d.cumulative_pings),
+              type: "scatter", mode: "lines", fill: "tozeroy",
+              line: { color: "#8b9cc0", width: 2.0 }, fillcolor: "rgba(139, 156, 192, 0.14)",
+              name: "V1 Pings (legacy)"
+            });
+          }
+          if (v2 && ts2.length) {
+            cumPingTraces.push({
+              x: ts2.map(d => d.date), y: ts2.map(d => d.cumulative_pings),
+              type: "scatter", mode: "lines", fill: "tozeroy",
+              line: { color: "#34d399", width: 3.0 }, fillcolor: "rgba(52, 211, 153, 0.24)",
+              name: "V2 Pings (app_opened)"
+            });
+          }
+        }
+        plotOrEmpty("chart-cum-pings", cumPingTraces, { yaxis: { title: "Total Pings", gridcolor: "rgba(255,255,255,0.06)" } }, cumPingTraces.length === 0);
+
+        // 4. Daily Activity (V2 prioritized in foreground, V1 readable secondary)
+        const dailyPingTraces = [];
+        if (isCompare && v1 && v2) {
+          if (ts1.length) dailyPingTraces.push(
+            { x: ts1.map(d => d.date), y: ts1.map(d => d.daily_pings), type: "scatter", mode: "markers", marker: { size: 2.5, color: "rgba(139,156,192,0.38)" }, name: "V1 Daily" },
+            { x: ts1.map(d => d.date), y: ts1.map(d => d.avg_30d_pings), type: "scatter", mode: "lines", line: { color: "#8b9cc0", width: 2.0 }, name: "V1 30d Avg" }
+          );
+          if (ts2.length) dailyPingTraces.push(
+            { x: ts2.map(d => d.date), y: ts2.map(d => d.daily_pings), type: "scatter", mode: "markers", marker: { size: 3.5, color: "rgba(52,211,153,0.52)" }, name: "V2 Daily" },
+            { x: ts2.map(d => d.date), y: ts2.map(d => d.avg_30d_pings), type: "scatter", mode: "lines", line: { color: "#34d399", width: 3.0 }, name: "V2 30d Avg" }
+          );
+        } else {
+          const ts = primary.time_series || [];
+          const dates = ts.map(d => d.date);
+          if (ts.length) dailyPingTraces.push(...buildRollingTraces(
+            dates, ts.map(d => d.daily_pings), ts.map(d => d.avg_7d_pings), ts.map(d => d.sd_7d_pings),
+            ts.map(d => d.avg_30d_pings), ts.map(d => d.sd_30d_pings),
+            currentEra === "v1" ? "#8b9cc0" : "#34d399",
+            currentEra === "v1" ? "rgba(139,156,192,0.22)" : "rgba(52,211,153,0.22)",
+            currentEra === "v1" ? "rgba(139,156,192,0.10)" : "rgba(52,211,153,0.10)"
+          ));
+        }
+        plotOrEmpty("chart-daily-pings", dailyPingTraces, { yaxis: { title: "Pings / Day", rangemode: "tozero", gridcolor: "rgba(255,255,255,0.06)" } }, dailyPingTraces.length === 0);
+
+        // 5. Return frequency scatter (log-log — V2 bright foreground, V1 muted background)
+        const tierColor = p => p <= 3 ? "#10b981" : p <= 10 ? "#3b82f6" : p <= 50 ? "#f59e0b" : "#ef4444";
+        const scatterTraces = [];
+        if (isCompare && v1 && v2) {
+          const d1 = (v1.pings_distribution || []).filter(d => d.pings >= 2);
+          const d2 = (v2.pings_distribution || []).filter(d => d.pings >= 2);
+          if (d1.length) scatterTraces.push({
+            x: d1.map(d => d.pings), y: d1.map(d => d.users), type: "scatter", mode: "markers",
+            marker: { size: 6, color: "#64748b", opacity: 0.45 }, name: "V1 (legacy)",
+            hovertemplate: "V1: %{y} users checked in %{x}x<extra></extra>"
+          });
+          if (d2.length) scatterTraces.push({
+            x: d2.map(d => d.pings), y: d2.map(d => d.users), type: "scatter", mode: "markers",
+            marker: { size: 8.5, color: "#22d3ee", opacity: 0.95, line: { width: 1, color: "#0f172a" } }, name: "V2 (current)",
+            hovertemplate: "V2: %{y} users checked in %{x}x<extra></extra>"
+          });
+        } else {
+          const dist = (primary.pings_distribution || []).filter(d => d.pings >= 2);
+          if (dist.length) scatterTraces.push({
+            x: dist.map(d => d.pings), y: dist.map(d => d.users), type: "scatter", mode: "markers",
+            marker: { size: 9, color: dist.map(d => tierColor(d.pings)), opacity: 0.88, line: { width: 1, color: "#0f172a" } },
+            hovertemplate: "%{y} users checked in %{x} times<extra></extra>"
+          });
+        }
+        plotOrEmpty("chart-return-scatter", scatterTraces, {
+          xaxis: { title: "Times Checked In", type: "log", gridcolor: "rgba(255,255,255,0.06)" },
+          yaxis: { title: "Users", type: "log", gridcolor: "rgba(255,255,255,0.06)" }
+        }, scatterTraces.length === 0, "Need returning users (2+ pings) to plot return frequency.");
+
+        // 6. User Tiers (V2 bright cyan, V1 muted slate)
+        if (isCompare && v1 && v2) {
+          plotOrEmpty("chart-user-tiers", [
+            { x: v1.user_tiers.map(t => t.label), y: v1.user_tiers.map(t => t.pct), type: "bar", name: "V1 (%)", marker: { color: "rgba(100,116,139,0.55)" } },
+            { x: v2.user_tiers.map(t => t.label), y: v2.user_tiers.map(t => t.pct), type: "bar", name: "V2 (%)", marker: { color: "#22d3ee" } }
+          ], { barmode: "group", yaxis: { title: "% of Users", gridcolor: "rgba(255,255,255,0.06)" } }, false);
+        } else {
+          const tiers = primary.user_tiers || [];
+          const hasTiers = tiers.some(t => t.users > 0);
+          plotOrEmpty("chart-user-tiers", [{
+            labels: tiers.map(t => t.label), values: tiers.map(t => t.users),
+            type: "pie", hole: 0.56, marker: { colors: tiers.map(t => t.color) },
+            textinfo: "percent", hovertemplate: "%{label}: %{value:,} users (%{percent})<extra></extra>"
+          }], { margin: { l: 10, r: 10, t: 10, b: 10 }, legend: { orientation: "v", x: 1.02, y: 0.5 } }, !hasTiers);
+        }
+
+        // 7. Lifespan
+        const ls = primary.lifespan_stats || { histogram: [] };
+        document.getElementById("lifespan-subtitle").textContent =
+          `${isCompare ? "V2 " : ""}Multi-session users: ${fmtInt(ls.multi_session_users)} · Median: ${ls.median_days}d · Mean: ${ls.mean_days}d · Max: ${ls.max_days}d`;
+        plotOrEmpty("chart-lifespan", [{
+          x: ls.histogram.map(b => b.label),
+          y: ls.histogram.map(b => b.count),
+          type: "bar",
+          marker: { color: "#22d3ee" }
+        }], { yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" } }, primary.stats.unique_users === 0);
+
+        // 8. Hourly UTC
+        const hourlyTraces = [];
+        if (isCombined) {
+          hourlyTraces.push({ x: primary.hourly_data.map(h => h.hour), y: primary.hourly_data.map(h => h.count), type: "bar", name: "Combined (V1 + V2)", marker: { color: "#22d3ee" } });
+        } else {
+          if (v1) hourlyTraces.push({ x: v1.hourly_data.map(h => h.hour), y: v1.hourly_data.map(h => h.count), type: "bar", name: "V1", marker: { color: "rgba(100,116,139,0.55)" } });
+          if (v2) hourlyTraces.push({ x: v2.hourly_data.map(h => h.hour), y: v2.hourly_data.map(h => h.count), type: "bar", name: "V2", marker: { color: "#22d3ee" } });
+        }
+        plotOrEmpty("chart-hourly", hourlyTraces, {
+          barmode: "group",
+          xaxis: { title: "Hour (UTC)", dtick: 2, gridcolor: "rgba(255,255,255,0.06)" },
+          yaxis: { title: "Pings", gridcolor: "rgba(255,255,255,0.06)" }
+        }, primary.stats.total_pings === 0 && (!v1 || v1.stats.total_pings === 0));
+
+        // 9. Weekday
+        const weekTraces = [];
+        if (isCombined) {
+          weekTraces.push({ x: primary.weekday_data.map(w => w.day), y: primary.weekday_data.map(w => w.count), type: "bar", name: "Combined (V1 + V2)", marker: { color: "#34d399" } });
+        } else {
+          if (v1) weekTraces.push({ x: v1.weekday_data.map(w => w.day), y: v1.weekday_data.map(w => w.count), type: "bar", name: "V1", marker: { color: "rgba(100,116,139,0.55)" } });
+          if (v2) weekTraces.push({ x: v2.weekday_data.map(w => w.day), y: v2.weekday_data.map(w => w.count), type: "bar", name: "V2", marker: { color: "#34d399" } });
+        }
+        plotOrEmpty("chart-weekday", weekTraces, {
+          barmode: "group",
+          yaxis: { title: "Pings", gridcolor: "rgba(255,255,255,0.06)" }
+        }, primary.stats.total_pings === 0 && (!v1 || v1.stats.total_pings === 0));
+
+        // 9b. Countries (all countries — grouped V1 vs V2 in compare mode!)
+        renderCountryChart();
+
+        const slice = primary;
+        const st = slice.stats;
+
+        // 10. Version Adoption Over Time
+        const vts = slice.version_time_series || { dates: [], versions: [], series: {} };
+        const verTraces = vts.versions.map((ver, idx) => ({
+          x: vts.dates,
+          y: vts.series[ver] || [],
+          type: "scatter",
+          mode: "lines",
+          stackgroup: "versions",
+          name: ver,
+          line: { width: 1, color: VERSION_PALETTE[idx % VERSION_PALETTE.length] }
+        }));
+        plotOrEmpty("chart-version-time", verTraces, {
+          yaxis: { title: "Daily Pings", gridcolor: "rgba(255,255,255,0.06)" }
+        }, vts.dates.length === 0);
+
+        // 11. Top Versions
+        const byVer = (slice.by_version || []).slice(0, 12).reverse();
+        plotOrEmpty("chart-by-version", [
+          {
+            y: byVer.map(v => v.version),
+            x: byVer.map(v => v.users),
+            type: "bar",
+            orientation: "h",
+            name: "Users",
+            marker: { color: "#a78bfa" }
+          },
+          {
+            y: byVer.map(v => v.version),
+            x: byVer.map(v => v.pings),
+            type: "bar",
+            orientation: "h",
+            name: "Pings",
+            marker: { color: "rgba(52, 211, 153, 0.72)" }
+          }
+        ], {
+          barmode: "group",
+          margin: { l: 110, r: 20, t: 12, b: 36 },
+          yaxis: { dtick: 1, automargin: true }
+        }, byVer.length === 0);
+
+        // 12. Event Types (and App breakdown if multiple apps)
+        const byEvt = (slice.by_event_type || []).slice(0, 12).reverse();
+        plotOrEmpty("chart-by-event", [{
+          y: byEvt.map(e => e.event_type),
+          x: byEvt.map(e => e.pings),
+          type: "bar",
+          orientation: "h",
+          marker: { color: "#fbbf24" },
+          hovertemplate: "%{y}: %{x:,} pings<extra></extra>"
+        }], {
+          margin: { l: 130, r: 20, t: 12, b: 36 },
+          xaxis: { title: "Pings", gridcolor: "rgba(255,255,255,0.06)" },
+          yaxis: { dtick: 1, automargin: true }
+        }, byEvt.length === 0);
+
+        // 13. OS Distribution
+        const byOs = slice.by_os || [];
+        plotOrEmpty("chart-by-os", [{
+          labels: byOs.map(o => o.os),
+          values: byOs.map(o => o.users),
+          type: "pie",
+          hole: 0.5,
+          marker: { colors: ["#60a5fa", "#a78bfa", "#34d399", "#fbbf24", "#94a3b8"] },
+          hovertemplate: "%{label}: %{value:,} users (%{percent})<extra></extra>"
+        }], {
+          margin: { l: 10, r: 10, t: 10, b: 10 },
+          legend: { orientation: "v", x: 1.02, y: 0.5 }
+        }, byOs.length === 0);
+
+        // 14. Arch & Python
+        const byArch = slice.by_arch || [];
+        const byPy = slice.by_python_version || [];
+        const combinedLabels = [
+          ...byArch.map(a => `Arch: ${a.arch}`),
+          ...byPy.map(p => `Py ${p.version}`)
+        ].reverse();
+        const combinedVals = [
+          ...byArch.map(a => a.users),
+          ...byPy.map(p => p.users)
+        ].reverse();
+        const combinedColors = [
+          ...byArch.map(() => "#22d3ee"),
+          ...byPy.map(() => "#c084fc")
+        ].reverse();
+        plotOrEmpty("chart-arch-py", [{
+          y: combinedLabels,
+          x: combinedVals,
+          type: "bar",
+          orientation: "h",
+          marker: { color: combinedColors }
+        }], {
+          margin: { l: 120, r: 20, t: 12, b: 36 },
+          xaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" },
+          yaxis: { dtick: 1, automargin: true }
+        }, combinedLabels.length === 0, "No architecture or Python version specs reported in this slice.");
+
+        // 15. Hardware RAM
+        const hw = slice.hardware || { users_with_specs: 0, ram_buckets: [], cpu_physical: [] };
+        document.getElementById("ram-subtitle").textContent =
+          `Deduplicated per user (${fmtInt(hw.users_with_specs)} users reported hardware specs)`;
+        const hasRam = (hw.ram_buckets || []).some(b => b.users > 0);
+        plotOrEmpty("chart-ram", [{
+          x: hw.ram_buckets.map(b => b.label),
+          y: hw.ram_buckets.map(b => b.users),
+          type: "bar",
+          marker: { color: "#34d399" }
+        }], {
+          yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" }
+        }, !hasRam, "No RAM specs reported in this slice.");
+
+        // 16. Hardware CPU Physical
+        const cpuP = hw.cpu_physical || [];
+        plotOrEmpty("chart-cpu", [{
+          x: cpuP.map(c => `${c.cores} cores`),
+          y: cpuP.map(c => c.users),
+          type: "bar",
+          marker: { color: "#fb923c" }
+        }], {
+          yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" }
+        }, cpuP.length === 0, "No CPU core specs reported in this slice.");
+
+        flushChartQueue();
+      }
+
+      function buildRollingTraces(dates, daily, avg7, sd7, avg30, sd30, lineColor, band7Color, band30Color) {
+        const up30 = avg30.map((v, i) => v + sd30[i]);
+        const lo30 = avg30.map((v, i) => Math.max(0, v - sd30[i]));
+        const up7 = avg7.map((v, i) => v + sd7[i]);
+        const lo7 = avg7.map((v, i) => Math.max(0, v - sd7[i]));
+
+        return [
+          {
+            x: dates, y: up30, type: "scatter", mode: "lines",
+            line: { width: 0 }, showlegend: false, hoverinfo: "skip"
+          },
+          {
+            x: dates, y: lo30, type: "scatter", mode: "lines",
+            fill: "tonexty", fillcolor: band30Color, line: { width: 0 },
+            name: "Monthly ±SD", hoverinfo: "skip"
+          },
+          {
+            x: dates, y: up7, type: "scatter", mode: "lines",
+            line: { width: 0 }, showlegend: false, hoverinfo: "skip"
+          },
+          {
+            x: dates, y: lo7, type: "scatter", mode: "lines",
+            fill: "tonexty", fillcolor: band7Color, line: { width: 0 },
+            name: "Weekly ±SD", hoverinfo: "skip"
+          },
+          {
+            x: dates, y: daily, type: "scatter", mode: "markers",
+            marker: { size: 4, color: "rgba(226,232,240,0.45)" },
+            name: "Daily"
+          },
+          {
+            x: dates, y: avg7, type: "scatter", mode: "lines",
+            line: { color: lineColor, width: 1.5, dash: "dot" },
+            name: "7-Day Avg"
+          },
+          {
+            x: dates, y: avg30, type: "scatter", mode: "lines",
+            line: { color: lineColor, width: 2.8 },
+            name: "30-Day Avg"
+          }
+        ];
+      }
+
+      function renderCountryChart() {
+        const isCompare = currentEra === "compare" && !!getV1Slice();
+        const query = (document.getElementById("country-search").value || "").trim().toLowerCase();
+
+        if (isCompare) {
+          const v1Map = new Map((getV1Slice().by_country || []).map(c => [c.country, c.users]));
+          const v2Map = new Map(((getV2Slice() && getV2Slice().by_country) || []).map(c => [c.country, c.users]));
+          const allNames = Array.from(new Set([...v1Map.keys(), ...v2Map.keys()]));
+          allNames.sort((a, b) => ((v1Map.get(b) || 0) + (v2Map.get(b) || 0)) - ((v1Map.get(a) || 0) + (v2Map.get(a) || 0)));
+          const filtered = query ? allNames.filter(n => n.toLowerCase().includes(query)) : allNames;
+          const ordered = filtered.slice().reverse();
+
+          document.getElementById("country-chart-title").textContent =
+            `Where Are Our Users? (${fmtInt(v1Map.size)} V1 / ${fmtInt(v2Map.size)} V2 countries)`;
+          document.getElementById("country-chart-subtitle").textContent = query
+            ? `Showing ${fmtInt(filtered.length)} matching of ${fmtInt(allNames.length)} countries (V1 and V2 shown independently)`
+            : `All ${fmtInt(allNames.length)} countries — V1 (IP-based) and V2 (UUID-based) shown side by side`;
+
+          const countryHeight = Math.max(280, ordered.length * 28 + 80);
+          const countryEl = document.getElementById("chart-by-country");
+          if (countryEl) countryEl.style.minHeight = `${countryHeight}px`;
+          plotOrEmpty("chart-by-country", [
+            {
+              y: ordered, x: ordered.map(n => v1Map.get(n) || 0),
+              text: ordered.map(n => v1Map.get(n) ? fmtInt(v1Map.get(n)) : ""),
+              textposition: "outside", cliponaxis: false,
+              type: "bar", orientation: "h", name: "V1 (legacy)", marker: { color: "rgba(100,116,139,0.55)" }
+            },
+            {
+              y: ordered, x: ordered.map(n => v2Map.get(n) || 0),
+              text: ordered.map(n => v2Map.get(n) ? fmtInt(v2Map.get(n)) : ""),
+              textposition: "outside", cliponaxis: false,
+              type: "bar", orientation: "h", name: "V2 (current)", marker: { color: "#22d3ee" }
+            }
+          ], {
+            barmode: "group",
+            height: countryHeight,
+            margin: { l: 185, r: 56, t: 16, b: 40 },
+            xaxis: { title: "Geolocated Users", gridcolor: "rgba(255,255,255,0.06)" },
+            yaxis: { dtick: 1, automargin: true, gridcolor: "rgba(255,255,255,0.04)" }
+          }, ordered.length === 0, query ? `No countries matching "${query}".` : "No geographic data available.");
+          return;
+        }
+
+        const slice = getSlice();
+        if (!slice) return;
+        const st = slice.stats || {};
+        const allCountries = slice.by_country || [];
+        const filtered = query
+          ? allCountries.filter(c => c.country.toLowerCase().includes(query))
+          : allCountries;
+        const byCountry = filtered.slice().reverse();
+
+        document.getElementById("country-chart-title").textContent =
+          `Where Are Our Users? (${fmtInt(st.countries || 0)} countries)`;
+        document.getElementById("country-chart-subtitle").textContent = query
+          ? `Showing ${fmtInt(filtered.length)} matching of ${fmtInt(allCountries.length)} countries`
+          : `All ${fmtInt(allCountries.length)} countries by geolocated unique users`;
+
+        const countryHeight = Math.max(260, byCountry.length * 24 + 70);
+        const countryEl = document.getElementById("chart-by-country");
+        if (countryEl) countryEl.style.minHeight = `${countryHeight}px`;
+        plotOrEmpty("chart-by-country", [{
+          y: byCountry.map(c => c.country),
+          x: byCountry.map(c => c.users),
+          text: byCountry.map(c => fmtInt(c.users)),
+          textposition: "outside",
+          cliponaxis: false,
+          type: "bar",
+          orientation: "h",
+          marker: { color: currentEra === "v1" ? "#fbbf24" : "#a78bfa" },
+          hovertemplate: "%{y}: %{x:,} users<extra></extra>"
+        }], {
+          height: countryHeight,
+          margin: { l: 185, r: 56, t: 12, b: 40 },
+          xaxis: { title: "Geolocated Users", gridcolor: "rgba(255,255,255,0.06)" },
+          yaxis: { dtick: 1, automargin: true, gridcolor: "rgba(255,255,255,0.04)" }
+        }, byCountry.length === 0, query ? `No countries matching "${query}".` : "No geographic data available in this slice yet.");
+      }
+
+      function setBasemap(map, currentLayer, style) {
+        if (!window.L || !map) return null;
+        if (currentLayer) map.removeLayer(currentLayer);
+        const spec = BASEMAPS[style];
+        if (!spec) return null;
+        return window.L.tileLayer(spec.url, {
+          attribution: spec.attr,
+          maxZoom: 16
+        }).addTo(map);
+      }
+
+      function ensureLeafletMap(containerId, existingMap, basemapStyle) {
+        if (!window.L) return { map: null, tileLayer: null };
+        if (existingMap) return { map: existingMap, tileLayer: null };
+        const el = document.getElementById(containerId);
+        if (!el) return { map: null, tileLayer: null };
+        const map = window.L.map(el, {
+          center: [20, 10],
+          zoom: 2,
+          minZoom: 1,
+          maxZoom: 12,
+          worldCopyJump: true,
+          preferCanvas: true
+        });
+        const tileLayer = setBasemap(map, null, basemapStyle || "dark");
+        return { map, tileLayer };
+      }
+
+      function renderWorldMap(slice) {
+        const allPts = getMapPoints();
+        const isCompare = (currentEra === "compare" || currentEra === "combined") && !!getV1Slice();
+        const showV1 = !isCompare || document.getElementById("map-show-v1").checked;
+        const showV2 = !isCompare || document.getElementById("map-show-v2").checked;
+        const pts = allPts.filter(p => (p.era === "v1" ? showV1 : showV2));
+
+        const sub = document.getElementById("map-subtitle");
+        if (!window.L) {
+          sub.textContent = "Leaflet unavailable offline — open with internet access to render map tiles.";
+          return;
+        }
+        if (pts.length === 0) {
+          sub.textContent = "No geolocated users visible for this filter.";
+          if (worldMarkerLayer && worldMap) { worldMap.removeLayer(worldMarkerLayer); worldMarkerLayer = null; }
+          if (worldHeatLayer) worldHeatLayer.setData([], { visible: false });
+          return;
+        }
+
+        if (isCompare) {
+          const n1 = pts.filter(p => p.era === "v1").length;
+          const n2 = pts.filter(p => p.era === "v2").length;
+          sub.textContent = `Showing ${fmtInt(n2)} V2 points (bright cyan, foreground) & ${fmtInt(n1)} V1 points (muted slate, legacy)`;
+        } else {
+          const st = slice.stats || {};
+          sub.textContent = `${fmtInt(pts.length)} of ${fmtInt(st.unique_users)} users geolocated across ${fmtInt(st.countries)} countries (approximate IP geolocation; raw IPs discarded)`;
+        }
+
+        if (!worldMap) {
+          const style = document.getElementById("map-basemap").value || "dark";
+          const created = ensureLeafletMap("world-map", null, style);
+          worldMap = created.map;
+          worldTileLayer = created.tileLayer;
+          if (worldMap) {
+            worldHeatLayer = createHeatmapOverlay(worldMap);
+            worldMarkerLayer = createWorldMarkerOverlay(worldMap);
+            const mapEl = document.getElementById("world-map");
+            if (mapEl && !worldHoverTip) {
+              worldHoverTip = document.createElement("div");
+              worldHoverTip.className = "map-hover-tip";
+              mapEl.appendChild(worldHoverTip);
+            }
+          }
+        }
+        if (!worldMap) return;
+
+        const showHeat = document.getElementById("map-show-heat").checked;
+        const showMarkers = document.getElementById("map-show-markers").checked;
+        const scaleByCount = document.getElementById("map-scale-markers").checked;
+        const colormap = document.getElementById("map-colormap").value || "plasma";
+        const heatOpacity = Number(document.getElementById("map-heat-opacity").value || 0.72);
+
+        const heatKey = `${isCompare ? "dual" : currentEra}:${currentVer}:${currentApp}:${showV1}:${showV2}:${colormap}:${showHeat}`;
+        if (worldHeatLayer) {
+          worldHeatLayer.setData(pts, { visible: showHeat, colormap, opacity: heatOpacity, key: heatKey });
+        }
+        if (worldMarkerLayer) {
+          worldMarkerLayer.setData(pts, {
+            visible: showMarkers,
+            scaleByCount,
+            isDual: isCompare,
+            animate: true
+          });
+        }
+      }
+
+      function lerpColorRgb(t) {
+        const stops = [
+          [251, 191, 36],
+          [167, 139, 250],
+          [34, 211, 238]
+        ];
+        const clamped = Math.max(0, Math.min(1, t));
+        const scaled = clamped * (stops.length - 1);
+        const i = Math.min(stops.length - 2, Math.floor(scaled));
+        const f = scaled - i;
+        const c0 = stops[i];
+        const c1 = stops[i + 1];
+        return [
+          Math.round(c0[0] + (c1[0] - c0[0]) * f),
+          Math.round(c0[1] + (c1[1] - c0[1]) * f),
+          Math.round(c0[2] + (c1[2] - c0[2]) * f)
+        ];
+      }
+
+      function createAnimCanvasOverlay(map) {
+        if (!window.L || !map) return null;
+        const Overlay = window.L.Layer.extend({
+          onAdd(m) {
+            this._map = m;
+            this._canvas = window.L.DomUtil.create("canvas", "leaflet-zoom-animated");
+            this._canvas.style.pointerEvents = "none";
+            this._canvas.style.position = "absolute";
+            this._canvas.style.top = "0";
+            this._canvas.style.left = "0";
+            this._state = { pts: [], visibleCount: 0, currentMs: 0, pulse: false, isCompare: false };
+            m.getPanes().overlayPane.appendChild(this._canvas);
+            m.on("move zoom resize viewreset", this._redraw, this);
+            this._redraw();
+          },
+          onRemove(m) {
+            m.off("move zoom resize viewreset", this._redraw, this);
+            if (this._canvas && this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
+          },
+          setFrame(state) {
+            this._state = state;
+            this._redraw();
+          },
+          _redraw() {
+            if (!this._map || !this._canvas) return;
+            const size = this._map.getSize();
+            const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+            window.L.DomUtil.setPosition(this._canvas, topLeft);
+            const dpr = window.devicePixelRatio || 1;
+            const w = Math.max(1, size.x);
+            const h = Math.max(1, size.y);
+            if (this._canvas.width !== Math.floor(w * dpr) || this._canvas.height !== Math.floor(h * dpr)) {
+              this._canvas.width = Math.floor(w * dpr);
+              this._canvas.height = Math.floor(h * dpr);
+              this._canvas.style.width = `${w}px`;
+              this._canvas.style.height = `${h}px`;
+            }
+            const ctx = this._canvas.getContext("2d");
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, w, h);
+
+            const { pts, visibleCount, currentMs, pulse, isCompare } = this._state;
+            if (!pts || visibleCount <= 0) return;
+
+            // Fresh pings pulse at 6.5px and shrink over 21 days to crisp 2.0px resting dots.
+            // When playback is stopped/paused (pulse === false), all dots settle to resting size.
+            const FADE_MS = 21 * 86400 * 1000;
+            const restingR = 2.0;
+            const freshR = 6.5;
+
+            const batches = new Map();
+            const freshList = [];
+
+            for (let i = 0; i < visibleCount; i++) {
+              const m = pts[i];
+              const p = this._map.latLngToContainerPoint([m.lat, m.lon]);
+              const x = p.x;
+              const y = p.y;
+              if (x < -16 || x > w + 16 || y < -16 || y > h + 16) continue;
+
+              const ageMs = currentMs - m.firstMs;
+              if (pulse && ageMs >= 0 && ageMs < FADE_MS) {
+                freshList.push({ m, x, y, freshness: 1 - ageMs / FADE_MS });
+              } else {
+                const key = m.batchKey;
+                let arr = batches.get(key);
+                if (!arr) {
+                  arr = { color: m.color, r: isCompare ? (m.era === "v2" ? 2.2 : 1.7) : restingR, alpha: isCompare ? (m.era === "v2" ? 0.72 : 0.40) : 0.50, coords: [] };
+                  batches.set(key, arr);
+                }
+                arr.coords.push(x, y);
+              }
+            }
+
+            // Draw resting dots (V1 batches first in compare mode so V2 always sits on top).
+            const orderedBatches = Array.from(batches.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+            for (const [, batch] of orderedBatches) {
+              ctx.globalAlpha = batch.alpha;
+              ctx.fillStyle = batch.color;
+              ctx.beginPath();
+              const r = batch.r;
+              const coords = batch.coords;
+              for (let j = 0; j < coords.length; j += 2) {
+                const x = coords[j];
+                const y = coords[j + 1];
+                ctx.moveTo(x + r, y);
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+              }
+              ctx.fill();
+            }
+
+            // Draw fresh shrinking pulses on top during active playback.
+            ctx.globalAlpha = 1.0;
+            for (const item of freshList) {
+              const { m, x, y, freshness } = item;
+              const r = restingR + (freshR - restingR) * freshness;
+              if (freshness > 0.25) {
+                ctx.beginPath();
+                ctx.arc(x, y, r + 3.5, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${m.rgb[0]},${m.rgb[1]},${m.rgb[2]},${0.28 * freshness})`;
+                ctx.fill();
+              }
+              ctx.beginPath();
+              ctx.arc(x, y, r, 0, Math.PI * 2);
+              ctx.fillStyle = `rgba(${m.rgb[0]},${m.rgb[1]},${m.rgb[2]},${0.55 + 0.45 * freshness})`;
+              ctx.fill();
+              if (freshness > 0.2) {
+                ctx.strokeStyle = `rgba(255,255,255,${0.55 * freshness})`;
+                ctx.lineWidth = 0.6 + freshness * 0.6;
+                ctx.stroke();
+              }
+            }
+          }
+        });
+        return new Overlay().addTo(map);
+      }
+
+      function rebuildAnimPointData(poolKey, firstDate, lastDate, isCompare) {
+        if (animPointCache[poolKey]) {
+          animPointData = animPointCache[poolKey];
+          return;
+        }
+        const pts = getMapPoints();
+        const t0 = firstDate ? Date.parse(firstDate) : 0;
+        const t1 = lastDate ? Date.parse(lastDate) : 1;
+        const span = Math.max(1, t1 - t0);
+        animPointData = pts.map((pt, idx) => {
+          const firstMs = Date.parse(pt.first_date) || t0;
+          const t = (firstMs - t0) / span;
+          let rgb;
+          let batchKey;
+          if (isCompare) {
+            rgb = pt.era === "v2" ? [34, 211, 238] : [139, 156, 192];
+            batchKey = pt.era === "v2" ? "1_v2" : "0_v1";
+          } else {
+            // Quantize into 24 color buckets for fast batched Canvas draws.
+            const bucket = Math.min(23, Math.max(0, Math.floor(t * 24)));
+            rgb = lerpColorRgb(bucket / 23);
+            batchKey = String(bucket).padStart(2, "0");
+          }
+          return {
+            lat: pt._jLat !== undefined ? pt._jLat : pt.lat,
+            lon: pt._jLon !== undefined ? pt._jLon : pt.lon,
+            first_date: pt.first_date,
+            firstMs,
+            country: pt.country,
+            era: pt.era,
+            rgb,
+            color: `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`,
+            batchKey
+          };
+        });
+        animPointCache[poolKey] = animPointData;
+      }
+
+      function renderAnimatedMap(slice, currentDate, firstDate, lastDate, isCompare) {
+        const pts = getMapPoints();
+        let targetCount = 0;
+        const countriesAll = new Set();
+        const countriesV1 = new Set();
+        const countriesV2 = new Set();
+        while (targetCount < pts.length && pts[targetCount].first_date <= currentDate) {
+          const p = pts[targetCount];
+          countriesAll.add(p.country);
+          if (p.era === "v1") countriesV1.add(p.country);
+          else countriesV2.add(p.country);
+          targetCount++;
+        }
+        document.getElementById("anim-stat-countries").textContent = isCompare
+          ? `${countriesV1.size} / ${countriesV2.size}`
+          : String(countriesAll.size);
+
+        if (currentTab !== "animation" || !window.L) return;
+
+        if (!animMap) {
+          const created = ensureLeafletMap("anim-world-map", null, "dark");
+          animMap = created.map;
+          animTileLayer = created.tileLayer;
+          if (animMap) {
+            animCanvasLayer = createAnimCanvasOverlay(animMap);
+            animMap.invalidateSize();
+            animMap.setView([18, 8], 1);
+          }
+        }
+        if (!animMap || !animCanvasLayer) return;
+
+        const poolKey = `${currentEra}::${currentVer}::${currentApp}::${pts.length}`;
+        if (poolKey !== animPoolKey) {
+          animPoolKey = poolKey;
+          rebuildAnimPointData(poolKey, firstDate, lastDate, isCompare);
+        }
+
+        animCanvasLayer.setFrame({
+          pts: animPointData,
+          visibleCount: targetCount,
+          currentMs: Date.parse(currentDate) || 0,
+          pulse: animPlaying,
+          isCompare
+        });
+      }
+
+      // --- TAB 2: GROWTH ANIMATION (Canvas 2D) ---
+
+      function resetAnimationSlider() {
+        const slice = getSlice();
+        const ts = (slice && slice.time_series) || [];
+        const slider = document.getElementById("date-slider");
+        slider.min = "0";
+        slider.max = String(Math.max(0, ts.length - 1));
+        animIdx = Math.max(0, ts.length - 1);
+        slider.value = String(animIdx);
+        stopPlayback(false);
+        renderAnimationFrame();
+      }
+
+      const PLAY_ICON = '<svg viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg><span>Play</span>';
+      const PAUSE_ICON = '<svg viewBox="0 0 16 16"><rect x="3" y="2" width="4" height="12" rx="1"/><rect x="9" y="2" width="4" height="12" rx="1"/></svg><span>Pause</span>';
+
+      function stopPlayback(shouldRedraw = true) {
+        const wasPlaying = animPlaying;
+        animPlaying = false;
+        if (animRaf !== null) {
+          cancelAnimationFrame(animRaf);
+          animRaf = null;
+        }
+        document.getElementById("play-btn").innerHTML = PLAY_ICON;
+        if (shouldRedraw && wasPlaying) {
+          renderAnimationFrame();
+        }
+      }
+
+      function togglePlayback() {
+        const slice = getSlice();
+        const ts = (slice && slice.time_series) || [];
+        if (ts.length <= 1) return;
+
+        if (animPlaying) {
+          stopPlayback();
+          return;
+        }
+        if (animIdx >= ts.length - 1) {
+          animIdx = 0;
+          document.getElementById("date-slider").value = "0";
+        }
+        animPlaying = true;
+        animLastTick = performance.now();
+        animAccum = 0;
+        document.getElementById("play-btn").innerHTML = PAUSE_ICON;
+        animRaf = requestAnimationFrame(stepPlayback);
+      }
+
+      function stepPlayback(now) {
+        if (!animPlaying) return;
+        const slice = getSlice();
+        const ts = (slice && slice.time_series) || [];
+        if (ts.length <= 1) {
+          stopPlayback();
+          return;
+        }
+
+        const dt = (now - animLastTick) / 1000;
+        animLastTick = now;
+        const speed = Number(document.getElementById("anim-speed").value || 5);
+        const daysPerSec = speed * 4;
+        animAccum += dt * daysPerSec;
+
+        if (animAccum >= 1) {
+          const advance = Math.floor(animAccum);
+          animAccum -= advance;
+          animIdx += advance;
+          if (animIdx >= ts.length - 1) {
+            if (document.getElementById("anim-loop").checked) {
+              animIdx = 0;
+            } else {
+              animIdx = ts.length - 1;
+              document.getElementById("date-slider").value = String(animIdx);
+              renderAnimationFrame();
+              stopPlayback();
+              return;
+            }
+          }
+          document.getElementById("date-slider").value = String(animIdx);
+          renderAnimationFrame();
+        }
+        animRaf = requestAnimationFrame(stepPlayback);
+      }
+
+      function prepareCanvas(canvasId) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return null;
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(10, Math.floor(rect.width));
+        const h = Math.max(10, Math.floor(rect.height));
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx, w, h };
+      }
+
+      function smoothSeries(values, windowSize) {
+        if (windowSize <= 1) return values;
+        const out = [];
+        let sum = 0;
+        for (let i = 0; i < values.length; i++) {
+          sum += values[i];
+          if (i >= windowSize) sum -= values[i - windowSize];
+          out.push(sum / Math.min(i + 1, windowSize));
+        }
+        return out;
+      }
+
+      function lerpColor(t) {
+        // Warm amber (#fbbf24) -> purple (#a78bfa) -> cyan (#22d3ee)
+        const stops = [
+          [251, 191, 36],
+          [167, 139, 250],
+          [34, 211, 238]
+        ];
+        const clamped = Math.max(0, Math.min(1, t));
+        const scaled = clamped * (stops.length - 1);
+        const i = Math.min(stops.length - 2, Math.floor(scaled));
+        const f = scaled - i;
+        const c0 = stops[i];
+        const c1 = stops[i + 1];
+        const r = Math.round(c0[0] + (c1[0] - c0[0]) * f);
+        const g = Math.round(c0[1] + (c1[1] - c0[1]) * f);
+        const b = Math.round(c0[2] + (c1[2] - c0[2]) * f);
+        return `rgb(${r},${g},${b})`;
+      }
+
+      function lookupSeriesAtDate(ts, dateStr) {
+        if (!ts || ts.length === 0) return null;
+        if (dateStr < ts[0].date) return null;
+        let lo = 0;
+        let hi = ts.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi + 1) >> 1;
+          if (ts[mid].date <= dateStr) lo = mid; else hi = mid - 1;
+        }
+        return ts[lo];
+      }
+
+      function renderAnimationFrame() {
+        const slice = getSlice();
+        const ts = (slice && slice.time_series) || [];
+        const vts = (slice && slice.version_time_series) || { dates: [], versions: [], series: {} };
+        const isCompare = currentEra === "compare" && !!getV1Slice() && !!getV2Slice();
+        const isCombined = currentEra === "combined" && !!getCombinedSlice();
+
+        if (ts.length === 0) {
+          document.getElementById("anim-date").textContent = "—";
+          document.getElementById("anim-stat-users").textContent = "0";
+          document.getElementById("anim-stat-pings").textContent = "0";
+          document.getElementById("anim-stat-versions").textContent = "0";
+          document.getElementById("anim-stat-day-pings").textContent = "0";
+          for (const cid of ["canvas-version-wave", "canvas-spiral-users", "canvas-spiral-pings", "canvas-cumulative"]) {
+            const prep = prepareCanvas(cid);
+            if (prep) {
+              prep.ctx.fillStyle = "#64748b";
+              prep.ctx.font = "14px sans-serif";
+              prep.ctx.textAlign = "center";
+              prep.ctx.fillText("No data in selected filter", prep.w / 2, prep.h / 2);
+            }
+          }
+          document.getElementById("wave-legend").innerHTML = "";
+          return;
+        }
+
+        const idx = Math.max(0, Math.min(animIdx, ts.length - 1));
+        const cur = ts[idx];
+        const smoothWin = Number(document.getElementById("anim-smooth").value || 30);
+
+        let activeVersions = 0;
+        for (const ver of vts.versions) {
+          const arr = vts.series[ver] || [];
+          for (let j = 0; j <= idx; j++) {
+            if (arr[j] > 0) { activeVersions++; break; }
+          }
+        }
+
+        document.getElementById("anim-date").textContent = cur.date;
+        document.getElementById("anim-stat-versions").textContent = String(activeVersions);
+
+        if (isCompare) {
+          const v1Ts = getV1Slice().time_series || [];
+          const v2Ts = getV2Slice().time_series || [];
+          const r1 = lookupSeriesAtDate(v1Ts, cur.date);
+          const r2 = lookupSeriesAtDate(v2Ts, cur.date);
+          const d1Pings = r1 && r1.date === cur.date ? r1.daily_pings : 0;
+          const d2Pings = r2 && r2.date === cur.date ? r2.daily_pings : 0;
+          document.getElementById("anim-stat-users").textContent =
+            `${fmtCompact(r1 ? r1.cumulative_users : 0)} / ${fmtCompact(r2 ? r2.cumulative_users : 0)}`;
+          document.getElementById("anim-stat-pings").textContent =
+            `${fmtCompact(r1 ? r1.cumulative_pings : 0)} / ${fmtCompact(r2 ? r2.cumulative_pings : 0)}`;
+          document.getElementById("anim-stat-day-pings").textContent =
+            `${fmtInt(d1Pings)} / ${fmtInt(d2Pings)}`;
+
+          renderAnimatedMap(slice, cur.date, ts[0].date, ts[ts.length - 1].date, true);
+          drawVersionWave(vts, idx, smoothWin);
+          drawCompareDualSpirals("canvas-spiral-users", v1Ts, v2Ts, cur.date, "new_users", smoothWin);
+          drawCompareDualSpirals("canvas-spiral-pings", v1Ts, v2Ts, cur.date, "daily_pings", smoothWin);
+          drawCompareCumulativeCanvas(ts, v1Ts, v2Ts, idx);
+        } else {
+          document.getElementById("anim-stat-users").textContent = isCombined
+            ? `~${fmtCompact(cur.cumulative_users)}`
+            : fmtCompact(cur.cumulative_users);
+          document.getElementById("anim-stat-pings").textContent = fmtCompact(cur.cumulative_pings);
+          document.getElementById("anim-stat-day-pings").textContent = fmtInt(cur.daily_pings);
+
+          renderAnimatedMap(slice, cur.date, ts[0].date, ts[ts.length - 1].date, false);
+          drawVersionWave(vts, idx, smoothWin);
+          drawDualSpirals("canvas-spiral-users", ts, idx, smoothSeries(ts.map(d => d.new_users), smoothWin), "New Users");
+          drawDualSpirals("canvas-spiral-pings", ts, idx, smoothSeries(ts.map(d => d.daily_pings), smoothWin), "Daily Pings");
+          drawCumulativeCanvas(ts, idx);
+        }
+      }
+
+      function drawVersionWave(vts, idx, smoothWin) {
+        const prep = prepareCanvas("canvas-version-wave");
+        if (!prep) return;
+        const { ctx, w, h } = prep;
+        const pad = { l: 48, r: 20, t: 18, b: 32 };
+        const plotW = w - pad.l - pad.r;
+        const plotH = h - pad.t - pad.b;
+        const n = vts.dates.length;
+        const versions = vts.versions;
+
+        const smoothed = {};
+        for (const ver of versions) {
+          smoothed[ver] = smoothSeries(vts.series[ver] || [], smoothWin);
+        }
+
+        let maxTotal = 1;
+        for (let i = 0; i < n; i++) {
+          let sum = 0;
+          for (const ver of versions) sum += smoothed[ver][i] || 0;
+          if (sum > maxTotal) maxTotal = sum;
+        }
+
+        // Gridlines
+        ctx.strokeStyle = "rgba(255,255,255,0.07)";
+        ctx.lineWidth = 1;
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px sans-serif";
+        ctx.textAlign = "right";
+        for (let g = 0; g <= 4; g++) {
+          const y = pad.t + plotH * (1 - g / 4);
+          ctx.beginPath();
+          ctx.moveTo(pad.l, y);
+          ctx.lineTo(w - pad.r, y);
+          ctx.stroke();
+          ctx.fillText(fmtCompact(Math.round((maxTotal * g) / 4)), pad.l - 8, y + 4);
+        }
+
+        const xFor = i => n <= 1 ? pad.l + plotW / 2 : pad.l + (i / (n - 1)) * plotW;
+        const yFor = val => pad.t + plotH * (1 - val / maxTotal);
+
+        const baseCum = new Array(idx + 1).fill(0);
+        for (let vIdx = 0; vIdx < versions.length; vIdx++) {
+          const ver = versions[vIdx];
+          const vals = smoothed[ver];
+          const nextCum = baseCum.map((b, i) => b + (vals[i] || 0));
+          const color = VERSION_PALETTE[vIdx % VERSION_PALETTE.length];
+
+          ctx.beginPath();
+          for (let i = 0; i <= idx; i++) {
+            const x = xFor(i);
+            const y = yFor(nextCum[i]);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          for (let i = idx; i >= 0; i--) {
+            ctx.lineTo(xFor(i), yFor(baseCum[i]));
+          }
+          ctx.closePath();
+          ctx.fillStyle = color + "cc";
+          ctx.fill();
+
+          for (let i = 0; i <= idx; i++) baseCum[i] = nextCum[i];
+        }
+
+        // Playhead line
+        const playX = xFor(idx);
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(playX, pad.t);
+        ctx.lineTo(playX, pad.t + plotH);
+        ctx.stroke();
+
+        // X labels
+        ctx.fillStyle = "#94a3b8";
+        ctx.textAlign = "center";
+        const ticks = Math.min(6, n);
+        for (let t = 0; t < ticks; t++) {
+          const ti = ticks <= 1 ? 0 : Math.round((t / (ticks - 1)) * (n - 1));
+          ctx.fillText(vts.dates[ti], xFor(ti), h - 10);
+        }
+
+        // Legend
+        const legendEl = document.getElementById("wave-legend");
+        legendEl.innerHTML = versions.map((ver, i) =>
+          `<span class="legend-swatch"><span class="legend-dot" style="background:${VERSION_PALETTE[i % VERSION_PALETTE.length]}"></span>${ver}</span>`
+        ).join("");
+      }
+
+      function drawDualSpirals(canvasId, ts, idx, values, label) {
+        const prep = prepareCanvas(canvasId);
+        if (!prep) return;
+        const { ctx, w, h } = prep;
+        const maxVal = Math.max(1, ...values);
+
+        const halfW = w / 2;
+        const radius = Math.min(halfW * 0.42, h * 0.38);
+        const cy = h * 0.54;
+
+        drawSpiralClock(ctx, halfW * 0.5, cy, radius, ts, idx, values, maxVal, "yearly");
+        drawSpiralClock(ctx, halfW * 1.5, cy, radius, ts, idx, values, maxVal, "monthly");
+
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "600 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Yearly (Jan–Dec)", halfW * 0.5, 18);
+        ctx.fillText("Monthly (Day 1–30)", halfW * 1.5, 18);
+      }
+
+      function drawSpiralClock(ctx, cx, cy, maxR, ts, idx, values, maxVal, mode) {
+        // Concentric rings
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.lineWidth = 1;
+        for (let r = 1; r <= 3; r++) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, (maxR * r) / 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Clock labels
+        const labels = mode === "yearly"
+          ? ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
+          : ["1", "6", "11", "16", "21", "26"];
+        ctx.fillStyle = "#64748b";
+        ctx.font = "10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (let i = 0; i < labels.length; i++) {
+          const angle = -Math.PI / 2 + (i / labels.length) * Math.PI * 2;
+          const lx = cx + Math.cos(angle) * (maxR + 13);
+          const ly = cy + Math.sin(angle) * (maxR + 13);
+          ctx.fillText(labels[i], lx, ly);
+        }
+
+        // Spiral polyline colored from amber -> purple -> cyan over time
+        const totalN = Math.max(1, ts.length - 1);
+        let prevX = null;
+        let prevY = null;
+        for (let i = 0; i <= idx; i++) {
+          const parts = ts[i].date.split("-").map(Number);
+          const month = parts[1] - 1;
+          const day = parts[2] - 1;
+          const frac = mode === "yearly"
+            ? (month + day / 31) / 12
+            : Math.min(0.999, day / 30);
+          const angle = -Math.PI / 2 + frac * Math.PI * 2;
+          const r = 8 + (values[i] / maxVal) * (maxR - 8);
+          const x = cx + Math.cos(angle) * r;
+          const y = cy + Math.sin(angle) * r;
+
+          if (prevX !== null) {
+            ctx.strokeStyle = lerpColor(i / totalN);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(prevX, prevY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+          }
+          prevX = x;
+          prevY = y;
+        }
+
+        if (prevX !== null) {
+          ctx.fillStyle = "#fbbf24";
+          ctx.beginPath();
+          ctx.arc(prevX, prevY, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawCompareDualSpirals(canvasId, v1Ts, v2Ts, currentDate, field, smoothWin) {
+        const prep = prepareCanvas(canvasId);
+        if (!prep) return;
+        const { ctx, w, h } = prep;
+        const vals1 = smoothSeries(v1Ts.map(d => d[field] || 0), smoothWin);
+        const vals2 = smoothSeries(v2Ts.map(d => d[field] || 0), smoothWin);
+        const maxVal = Math.max(1, ...vals1, ...vals2);
+
+        const idx1 = v1Ts.findLastIndex ? v1Ts.findLastIndex(d => d.date <= currentDate) : -1;
+        let i1 = -1;
+        for (let i = v1Ts.length - 1; i >= 0; i--) { if (v1Ts[i].date <= currentDate) { i1 = i; break; } }
+        let i2 = -1;
+        for (let i = v2Ts.length - 1; i >= 0; i--) { if (v2Ts[i].date <= currentDate) { i2 = i; break; } }
+
+        const halfW = w / 2;
+        const radius = Math.min(halfW * 0.42, h * 0.38);
+        const cy = h * 0.54;
+
+        for (const [cx, mode] of [[halfW * 0.5, "yearly"], [halfW * 1.5, "monthly"]]) {
+          drawSpiralAxes(ctx, cx, cy, radius, mode);
+          if (i1 >= 0) drawSpiralSeries(ctx, cx, cy, radius, v1Ts, i1, vals1, maxVal, mode, "#8b9cc0", 1.5);
+          if (i2 >= 0) drawSpiralSeries(ctx, cx, cy, radius, v2Ts, i2, vals2, maxVal, mode, field === "new_users" ? "#22d3ee" : "#34d399", 2.4);
+        }
+
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "600 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Yearly (Jan–Dec) · V1 vs V2", halfW * 0.5, 18);
+        ctx.fillText("Monthly (Day 1–30) · V1 vs V2", halfW * 1.5, 18);
+      }
+
+      function drawSpiralAxes(ctx, cx, cy, maxR, mode) {
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.lineWidth = 1;
+        for (let r = 1; r <= 3; r++) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, (maxR * r) / 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        const labels = mode === "yearly"
+          ? ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
+          : ["1", "6", "11", "16", "21", "26"];
+        ctx.fillStyle = "#64748b";
+        ctx.font = "10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (let i = 0; i < labels.length; i++) {
+          const angle = -Math.PI / 2 + (i / labels.length) * Math.PI * 2;
+          ctx.fillText(labels[i], cx + Math.cos(angle) * (maxR + 13), cy + Math.sin(angle) * (maxR + 13));
+        }
+      }
+
+      function drawSpiralSeries(ctx, cx, cy, maxR, ts, idx, values, maxVal, mode, color, lineWidth) {
+        let prevX = null;
+        let prevY = null;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.beginPath();
+        for (let i = 0; i <= idx; i++) {
+          const parts = ts[i].date.split("-").map(Number);
+          const frac = mode === "yearly"
+            ? ((parts[1] - 1) + (parts[2] - 1) / 31) / 12
+            : Math.min(0.999, (parts[2] - 1) / 30);
+          const angle = -Math.PI / 2 + frac * Math.PI * 2;
+          const r = 8 + (values[i] / maxVal) * (maxR - 8);
+          const x = cx + Math.cos(angle) * r;
+          const y = cy + Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          prevX = x;
+          prevY = y;
+        }
+        ctx.stroke();
+        if (prevX !== null) {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(prevX, prevY, 3.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawCompareCumulativeCanvas(allTs, v1Ts, v2Ts, idx) {
+        const prep = prepareCanvas("canvas-cumulative");
+        if (!prep) return;
+        const { ctx, w, h } = prep;
+        const halfH = h / 2;
+        drawCompareMiniArea(ctx, 0, 0, w, halfH - 4, allTs, v1Ts, v2Ts, idx, "cumulative_users", "Users (V1 / V2)", "#8b9cc0", "#22d3ee");
+        drawCompareMiniArea(ctx, 0, halfH + 4, w, halfH - 4, allTs, v1Ts, v2Ts, idx, "cumulative_pings", "Pings (V1 / V2)", "#8b9cc0", "#34d399");
+      }
+
+      function drawCompareMiniArea(ctx, ox, oy, w, h, allTs, v1Ts, v2Ts, idx, key, title, v1Color, v2Color) {
+        const pad = { l: 52, r: 20, t: 22, b: 22 };
+        const plotW = w - pad.l - pad.r;
+        const plotH = h - pad.t - pad.b;
+        const n = allTs.length;
+        const dateIndex = new Map();
+        for (let i = 0; i < n; i++) dateIndex.set(allTs[i].date, i);
+
+        const curDate = allTs[idx].date;
+        const r1 = lookupSeriesAtDate(v1Ts, curDate);
+        const r2 = lookupSeriesAtDate(v2Ts, curDate);
+        const maxVal = Math.max(
+          1,
+          v1Ts.length ? v1Ts[v1Ts.length - 1][key] : 0,
+          v2Ts.length ? v2Ts[v2Ts.length - 1][key] : 0
+        );
+
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "600 12px sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(
+          `${title} (${fmtInt(r1 ? r1[key] : 0)} / ${fmtInt(r2 ? r2[key] : 0)})`,
+          ox + pad.l,
+          oy + 14
+        );
+
+        ctx.strokeStyle = "rgba(255,255,255,0.07)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(ox + pad.l, oy + pad.t + plotH);
+        ctx.lineTo(ox + w - pad.r, oy + pad.t + plotH);
+        ctx.stroke();
+
+        const xFor = i => ox + (n <= 1 ? pad.l + plotW / 2 : pad.l + (i / (n - 1)) * plotW);
+        const yFor = val => oy + pad.t + plotH * (1 - val / maxVal);
+
+        const drawTrace = (series, color, lw) => {
+          let lastX = null, lastY = null;
+          ctx.beginPath();
+          let started = false;
+          for (const row of series) {
+            if (row.date > curDate) break;
+            const di = dateIndex.get(row.date);
+            if (di === undefined) continue;
+            const x = xFor(di);
+            const y = yFor(row[key]);
+            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+            lastX = x; lastY = y;
+          }
+          if (started) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lw;
+            ctx.stroke();
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(lastX, lastY, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        };
+
+        drawTrace(v1Ts, v1Color, 1.8);
+        drawTrace(v2Ts, v2Color, 2.6);
+      }
+
+      function drawCumulativeCanvas(ts, idx) {
+        const prep = prepareCanvas("canvas-cumulative");
+        if (!prep) return;
+        const { ctx, w, h } = prep;
+        const halfH = h / 2;
+
+        drawMiniArea(ctx, 0, 0, w, halfH - 4, ts, idx, "cumulative_users", "Users", "#a78bfa", "rgba(167,139,250,0.22)");
+        drawMiniArea(ctx, 0, halfH + 4, w, halfH - 4, ts, idx, "cumulative_pings", "Pings", "#34d399", "rgba(52,211,153,0.22)");
+      }
+
+      function drawMiniArea(ctx, ox, oy, w, h, ts, idx, key, title, strokeColor, fillColor) {
+        const pad = { l: 52, r: 20, t: 22, b: 22 };
+        const plotW = w - pad.l - pad.r;
+        const plotH = h - pad.t - pad.b;
+        const n = ts.length;
+        const maxVal = Math.max(1, ts[n - 1][key]);
+
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "600 12px sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(`${title} (${fmtInt(ts[idx][key])})`, ox + pad.l, oy + 14);
+
+        ctx.strokeStyle = "rgba(255,255,255,0.07)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(ox + pad.l, oy + pad.t + plotH);
+        ctx.lineTo(ox + w - pad.r, oy + pad.t + plotH);
+        ctx.stroke();
+
+        const xFor = i => ox + (n <= 1 ? pad.l + plotW / 2 : pad.l + (i / (n - 1)) * plotW);
+        const yFor = val => oy + pad.t + plotH * (1 - val / maxVal);
+
+        ctx.beginPath();
+        ctx.moveTo(xFor(0), oy + pad.t + plotH);
+        for (let i = 0; i <= idx; i++) ctx.lineTo(xFor(i), yFor(ts[i][key]));
+        ctx.lineTo(xFor(idx), oy + pad.t + plotH);
+        ctx.closePath();
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+
+        ctx.beginPath();
+        for (let i = 0; i <= idx; i++) {
+          const x = xFor(i);
+          const y = yFor(ts[i][key]);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        ctx.fillStyle = "#fbbf24";
+        ctx.beginPath();
+        ctx.arc(xFor(idx), yFor(ts[idx][key]), 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // --- BOOTSTRAP ---
+
+      function syncAnimationSlider(preserveDate = true) {
+        animationDirty = false;
+        const prevDate = preserveDate ? document.getElementById("anim-date").textContent : "";
+        const slice = getSlice();
+        const ts = (slice && slice.time_series) || [];
+        const slider = document.getElementById("date-slider");
+        slider.min = "0";
+        slider.max = String(Math.max(0, ts.length - 1));
+        let nextIdx = Math.max(0, ts.length - 1);
+        if (preserveDate && prevDate && prevDate !== "—" && ts.length > 0) {
+          if (prevDate <= ts[0].date) nextIdx = 0;
+          else if (prevDate >= ts[ts.length - 1].date) nextIdx = ts.length - 1;
+          else {
+            let lo = 0, hi = ts.length - 1;
+            while (lo < hi) {
+              const mid = (lo + hi + 1) >> 1;
+              if (ts[mid].date <= prevDate) lo = mid; else hi = mid - 1;
+            }
+            nextIdx = lo;
+          }
+        }
+        animIdx = nextIdx;
+        slider.value = String(animIdx);
+        stopPlayback(false);
+        renderAnimationFrame();
+        document.querySelectorAll("#tab-animation .canvas-card, #tab-animation .anim-stats-bar").forEach(triggerSwapAnim);
+      }
+
+      function onFilterChanged() {
+        updateBadges();
+        if (currentTab === "analytics") {
+          renderAnalytics();
+          animationDirty = true;
+        } else {
+          syncAnimationSlider(true);
+          analyticsDirty = true;
+        }
+      }
+
+      function wireControls() {
+        document.querySelectorAll("#era-toggle .seg-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            if (currentEra === btn.dataset.era) return;
+            document.querySelectorAll("#era-toggle .seg-btn").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            currentEra = btn.dataset.era;
+            onFilterChanged();
+          });
+        });
+
+        document.querySelectorAll("#verification-toggle .seg-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            if (currentVer === btn.dataset.ver) return;
+            document.querySelectorAll("#verification-toggle .seg-btn").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            currentVer = btn.dataset.ver;
+            onFilterChanged();
+          });
+        });
+
+        const appSelect = document.getElementById("app-select");
+        appSelect.addEventListener("change", () => {
+          currentApp = appSelect.value;
+          onFilterChanged();
+        });
+
+        document.querySelectorAll(".tab-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            document.querySelectorAll(".tab-btn").forEach(b => {
+              b.classList.remove("active");
+              b.setAttribute("aria-selected", "false");
+            });
+            btn.classList.add("active");
+            btn.setAttribute("aria-selected", "true");
+            currentTab = btn.dataset.tab;
+            document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+            document.getElementById(`tab-${currentTab}`).classList.add("active");
+            if (currentTab === "analytics") {
+              if (analyticsDirty) {
+                renderAnalytics();
+              } else if (window.Plotly) {
+                document.querySelectorAll("#tab-analytics .chart-plot").forEach(el => {
+                  if (el._fullLayout) { try { window.Plotly.Plots.resize(el); } catch (_) {} }
+                });
+              }
+              if (worldMap) setTimeout(() => worldMap.invalidateSize(), 60);
+            } else if (currentTab === "animation") {
+              requestAnimationFrame(() => {
+                if (animationDirty) syncAnimationSlider(false);
+                else renderAnimationFrame();
+                if (animMap) animMap.invalidateSize();
+              });
+            }
+          });
+        });
+
+        document.getElementById("map-basemap").addEventListener("change", e => {
+          if (worldMap) worldTileLayer = setBasemap(worldMap, worldTileLayer, e.target.value);
+        });
+        for (const id of ["map-show-heat", "map-show-markers", "map-scale-markers", "map-show-v1", "map-show-v2", "map-colormap", "map-heat-opacity"]) {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener(el.type === "range" ? "input" : "change", () => {
+            const slice = getSlice();
+            if (slice) renderWorldMap(slice);
+          });
+        }
+        document.getElementById("country-search").addEventListener("input", () => {
+          renderCountryChart();
+        });
+
+        document.getElementById("play-btn").addEventListener("click", togglePlayback);
+        document.getElementById("date-slider").addEventListener("input", e => {
+          animIdx = Number(e.target.value);
+          renderAnimationFrame();
+        });
+        document.getElementById("anim-smooth").addEventListener("change", renderAnimationFrame);
+        window.addEventListener("resize", () => {
+          if (currentTab === "animation") renderAnimationFrame();
+        });
+      }
+
+      function populateAppOptions() {
+        const appSelect = document.getElementById("app-select");
+        appSelect.innerHTML = '<option value="all">All Apps</option>';
+        for (const app of (DATA.apps || [])) {
+          const opt = document.createElement("option");
+          opt.value = app;
+          opt.textContent = app;
+          appSelect.appendChild(opt);
+        }
+      }
+
+      function populateMetadata() {
+        const gen = DATA.generated_at ? new Date(DATA.generated_at).toLocaleString() : "unknown";
+        document.getElementById("meta-subtitle").textContent =
+          `Source: ${DATA.source || "skellypings"} · Generated: ${gen}`;
+
+        const ex = DATA.excluded || {};
+        const primaryEvt = DATA.primary_event_type || "all events";
+        const v1Note = DATA.has_v1
+          ? ` <strong>Compare V1 &amp; V2 mode</strong> plots legacy V1 (IP-based, 2022–2026) and V2 SkellyPings (UUID-based <code>${primaryEvt}</code>, 2026–present) as independent series, each counting from zero — they are never summed together.`
+          : "";
+        document.getElementById("methodology-note").innerHTML =
+          `<strong>Privacy &amp; Methodology:</strong> V2 metrics are keyed to <code>${primaryEvt}</code> pings so multi-event telemetry stays apples-to-apples with V1 (all instrumented events remain visible in the Event Types chart). ` +
+          `Each V2 user is identified by a persistent anonymous UUID (<code>telemetry_uid</code>); raw IPs are never stored. ` +
+          `<strong>Verified</strong> events come from HMAC-signed release builds; <strong>Unverified</strong> events come from local/from-source builds.${v1Note} ` +
+          `Excluded: ${fmtInt(ex.system_events || 0)} server system events, ` +
+          `${fmtInt(ex.test_app_events || 0)} test-app events, and ${fmtInt(ex.missing_timestamp || 0)} events without valid timestamps.`;
+      }
+
+      async function init() {
+        if (!window.Plotly) {
+          document.getElementById("plotly-warning").style.display = "block";
+        }
+
+        const inlineEl = document.getElementById("skellypings-data");
+        if (inlineEl && inlineEl.textContent.trim()) {
+          DATA = JSON.parse(inlineEl.textContent);
+        } else {
+          const resp = await fetch(EXTERNAL_JSON_URL);
+          DATA = await resp.json();
+        }
+
+        if (DATA.has_v1) {
+          currentEra = "combined";
+          document.getElementById("era-group").style.display = "flex";
+        } else {
+          currentEra = "v2";
+        }
+        populateAppOptions();
+        populateMetadata();
+        wireControls();
+        updateBadges();
+        renderAnalytics();
+        animationDirty = true;
+      }
+
+      init().catch(err => {
+        document.getElementById("meta-subtitle").textContent = `Failed to load dashboard data: ${err}`;
+      });
+    })();
+  </script>
+</body>
+</html>
+"""

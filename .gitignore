@@ -231,3 +231,4 @@ __marimo__/
 
 # Generated test and dashboard artifacts
 .test-artifacts/
+data/recovered_user_geo.json

@@ -1,0 +1,328 @@
+"""Unit tests for the SkellyPings dashboard aggregation, CLI, and HTML renderer."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+import dashboard
+from dashboard_data import build_dashboard_data, filter_telemetry_events, load_events_from_jsonl
+from dashboard_html import render_dashboard_html
+
+
+def _ts(iso_date: str) -> float:
+    return datetime.fromisoformat(iso_date).replace(tzinfo=timezone.utc).timestamp()
+
+
+def _sample_events() -> list[dict[str, object]]:
+    return [
+        {
+            "event_type": "app_opened",
+            "app_name": "freemocap",
+            "app_version": "2.0.0",
+            "os_platform": "Windows 11",
+            "user_id": "secret-uid-alice",
+            "timestamp": _ts("2026-01-01T10:00:00"),
+            "verified": True,
+            "payload": {
+                "os": "Windows",
+                "architecture": "AMD64",
+                "python_version": "3.12.4",
+                "cpu_count_physical": 8,
+                "cpu_count_logical": 16,
+                "ram_total_gb": 32.0,
+            },
+            "geo": {
+                "country": "United States",
+                "country_code": "US",
+                "region": "Florida",
+                "city": "Gainesville",
+                "lat": 29.6516,
+                "lon": -82.3248,
+                "isp": "University of Florida",
+            },
+        },
+        {
+            "event_type": "app_opened",
+            "app_name": "freemocap",
+            "app_version": "2.1.0",
+            "os_platform": "Windows 11",
+            "user_id": "secret-uid-alice",
+            "timestamp": _ts("2026-01-04T15:30:00"),
+            "verified": True,
+            "payload": {
+                "os": "Windows",
+                "architecture": "AMD64",
+                "python_version": "3.12.4",
+                "cpu_count_physical": 8,
+                "cpu_count_logical": 16,
+                "ram_total_gb": 32.0,
+            },
+            "geo": {
+                "country": "United States",
+                "country_code": "US",
+                "region": "Florida",
+                "city": "Gainesville",
+                "lat": 29.6516,
+                "lon": -82.3248,
+                "isp": "University of Florida",
+            },
+        },
+        {
+            "event_type": "recording_saved",
+            "app_name": "freemocap",
+            "app_version": "2.1.0",
+            "os_platform": "Windows 11",
+            "user_id": "secret-uid-alice",
+            "timestamp": _ts("2026-01-04T16:00:00"),
+            "verified": True,
+            "payload": {},
+        },
+        {
+            "event_type": "app_opened",
+            "app_name": "freemocap",
+            "app_version": "2.1.0",
+            "os_platform": "Darwin 24.0.0",
+            "user_id": "secret-uid-bob",
+            "timestamp": _ts("2026-01-02T08:00:00"),
+            "verified": False,
+            "payload": {
+                "os": "Darwin",
+                "architecture": "arm64",
+                "python_version": "3.11.9",
+                "cpu_count_physical": 10,
+                "cpu_count_logical": 10,
+                "ram_total_gb": 16.0,
+            },
+        },
+        {
+            "event_type": "app_opened",
+            "app_name": "skellycam",
+            "app_version": "0.5.0",
+            "os_platform": "Linux 6.8",
+            "user_id": "secret-uid-carol",
+            "timestamp": _ts("2026-01-03T20:00:00"),
+            "verified": True,
+            "payload": {
+                "os": "Linux",
+                "architecture": "x86_64",
+                "python_version": "3.12.1",
+                "cpu_count_physical": 6,
+                "cpu_count_logical": 12,
+                "ram_total_gb": 64.0,
+            },
+        },
+        # Server-side rate limit audit record — must be excluded.
+        {
+            "event_type": "rate_limited",
+            "app_name": "",
+            "app_version": "server",
+            "os_platform": "cloud_run",
+            "user_id": "system",
+            "timestamp": _ts("2026-01-03T21:00:00"),
+            "verified": True,
+            "payload": {"blocked_count": 12},
+        },
+        # Smoke test ping — excluded by default.
+        {
+            "event_type": "test_ping",
+            "app_name": "test",
+            "app_version": "0.0.1",
+            "os_platform": "windows",
+            "user_id": "dev-test-1",
+            "timestamp": _ts("2026-01-03T22:00:00"),
+            "verified": True,
+            "payload": {},
+        },
+    ]
+
+
+class DashboardDataTests(unittest.TestCase):
+    def test_filters_system_and_test_events(self) -> None:
+        cleaned, excluded = filter_telemetry_events(_sample_events(), include_test_apps=False)
+        self.assertEqual(len(cleaned), 5)
+        self.assertEqual(excluded["system_events"], 1)
+        self.assertEqual(excluded["test_app_events"], 1)
+
+        cleaned_with_test, excluded_with_test = filter_telemetry_events(
+            _sample_events(), include_test_apps=True
+        )
+        self.assertEqual(len(cleaned_with_test), 6)
+        self.assertEqual(excluded_with_test["test_app_events"], 0)
+
+    def test_multi_slice_aggregation_and_privacy(self) -> None:
+        data = build_dashboard_data(_sample_events(), source_label="unit-test")
+
+        self.assertEqual(data["apps"], ["freemocap", "skellycam"])
+        self.assertIn("all::all", data["slices"])
+        self.assertIn("verified::all", data["slices"])
+        self.assertIn("unverified::all", data["slices"])
+        self.assertIn("verified::freemocap", data["slices"])
+        self.assertIn("unverified::skellycam", data["slices"])
+
+        all_slice = data["slices"]["all::all"]
+        st = all_slice["stats"]
+        # Default primary_event_type='app_opened' excludes recording_saved from ping counts
+        # so V2 stays apples-to-apples with V1, while total_all_events & by_event_type keep it.
+        self.assertEqual(st["total_pings"], 4)
+        self.assertEqual(st["total_all_events"], 5)
+        self.assertEqual(st["verified_pings"], 3)
+        self.assertEqual(st["unverified_pings"], 1)
+        self.assertEqual(st["unique_users"], 3)
+        self.assertEqual(st["repeat_users"], 1)
+        self.assertEqual(st["repeat_rate"], 33.3)
+        self.assertEqual(st["first_date"], "2026-01-01")
+        self.assertEqual(st["last_date"], "2026-01-04")
+
+        event_types = {e["event_type"]: e["pings"] for e in all_slice["by_event_type"]}
+        self.assertEqual(event_types["app_opened"], 4)
+        self.assertEqual(event_types["recording_saved"], 1)
+
+        # Continuous 4-day series with cumulative totals
+        ts = all_slice["time_series"]
+        self.assertEqual([d["date"] for d in ts], ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"])
+        self.assertEqual(ts[-1]["cumulative_users"], 3)
+        self.assertEqual(ts[-1]["cumulative_pings"], 4)
+
+        # Hardware deduplicated per unique user (3 users, not 5 pings)
+        hw = all_slice["hardware"]
+        self.assertEqual(hw["users_with_specs"], 3)
+        ram_by_label = {b["label"]: b["users"] for b in hw["ram_buckets"]}
+        self.assertEqual(ram_by_label["16–31 GB"], 1)
+        self.assertEqual(ram_by_label["32–63 GB"], 1)
+        self.assertEqual(ram_by_label["64–127 GB"], 1)
+
+        # Geo aggregation (1 geolocated user in United States, no raw user_id in map_data)
+        self.assertEqual(st["countries"], 1)
+        self.assertEqual(st["users_with_geo"], 1)
+        self.assertEqual(all_slice["by_country"], [{"country": "United States", "users": 1}])
+        self.assertEqual(len(all_slice["map_data"]), 1)
+        self.assertEqual(all_slice["map_data"][0]["city"], "Gainesville")
+        self.assertNotIn("user_id", all_slice["map_data"][0])
+
+        # Unverified skellycam slice should be empty and well-formed
+        empty_slice = data["slices"]["unverified::skellycam"]
+        self.assertEqual(empty_slice["stats"]["total_pings"], 0)
+        self.assertEqual(empty_slice["time_series"], [])
+
+        # Privacy check: raw user_ids must never leak into exported JSON
+        serialized = json.dumps(data)
+        for uid in ("secret-uid-alice", "secret-uid-bob", "secret-uid-carol"):
+            self.assertNotIn(uid, serialized)
+
+    def test_jsonl_loading_and_cli_end_to_end(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            backup_dir = tmp / "backups"
+            backup_dir.mkdir()
+
+            verified_events = [e for e in _sample_events() if e["verified"]]
+            unverified_events = [e for e in _sample_events() if not e["verified"]]
+
+            # Strip explicit `verified` to verify filename-based inference
+            for e in verified_events:
+                e_copy = dict(e)
+                e_copy.pop("verified", None)
+                with (backup_dir / "2026-01-05_telemetry_events.jsonl").open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(e_copy) + "\n")
+
+            for e in unverified_events:
+                e_copy = dict(e)
+                e_copy.pop("verified", None)
+                with (backup_dir / "2026-01-05_telemetry_events_unverified.jsonl").open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(e_copy) + "\n")
+
+            loaded = load_events_from_jsonl(backup_dir)
+            self.assertEqual(len(loaded), len(_sample_events()))
+
+            out_dir = tmp / "out"
+            rc = dashboard.main(
+                ["--source", "jsonl", "--input", str(backup_dir), "--output-dir", str(out_dir), "--no-v1"]
+            )
+            self.assertEqual(rc, 0)
+
+            json_file = out_dir / "skellypings_dashboard_data.json"
+            html_file = out_dir / "skellypings_dashboard.html"
+            self.assertTrue(json_file.exists())
+            self.assertTrue(html_file.exists())
+
+            html = html_file.read_text(encoding="utf-8")
+            self.assertIn('id="verification-toggle"', html)
+            self.assertIn('id="tab-analytics"', html)
+            self.assertIn('id="tab-animation"', html)
+            self.assertIn('id="skellypings-data"', html)
+            self.assertNotIn("secret-uid-alice", html)
+
+    def test_html_escapes_closing_script_tags(self) -> None:
+        events = _sample_events()
+        events[0]["app_version"] = "2.0.0</script><script>alert(1)</script>"
+        data = build_dashboard_data(events)
+        html = render_dashboard_html(data, embed_data=True)
+        self.assertNotIn("</script><script>alert(1)", html)
+        self.assertIn("<\\/script>", html)
+
+    def test_v1_integration_merges_timelines_countries_and_map_dates(self) -> None:
+        v1_fixture = {
+            "stats": {
+                "total_records": 10,
+                "unique_users": 4,
+                "countries": 2,
+                "repeat_rate": 50.0,
+                "mean_per_user": 2.5,
+                "median_per_user": 2,
+                "max_per_user": 5,
+            },
+            "time_series": [
+                {"date": "2025-12-30", "daily_records": 4, "daily_users": 2, "new_users": 2},
+                {"date": "2025-12-31", "daily_records": 6, "daily_users": 2, "new_users": 2},
+            ],
+            "map_data": [
+                {"lat": 35.68, "lon": 139.69, "city": "Tokyo", "country": "Japan", "country_code": "JP", "user_index": 1, "count": 5},
+                {"lat": 40.71, "lon": -74.0, "city": "New York", "country": "United States", "country_code": "US", "user_index": 2, "count": 1},
+            ],
+            "lifespan_data": [
+                {"user_index": 1, "first_ping": "2025-12-30T08:00:00+00:00", "last_ping": "2025-12-31T08:00:00+00:00", "lifespan_days": 1.0, "ping_count": 5},
+                {"user_index": 2, "first_ping": "2025-12-31T09:00:00+00:00", "last_ping": "2025-12-31T09:00:00+00:00", "lifespan_days": 0.0, "ping_count": 1},
+            ],
+            "hourly_data": [{"hour": h, "count": 1 if h < 10 else 0} for h in range(24)],
+            "pings_distribution": [{"pings": 1, "users": 2}, {"pings": 3, "users": 1}, {"pings": 5, "users": 1}],
+            "lifespan_stats": {"mean_lifespan_days": 1.0, "median_lifespan_days": 1.0, "max_lifespan_days": 1.0, "users_multi_session": 2},
+            "lifespan_histogram": [{"label": "Single ping", "count": 2}],
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            v1_path = Path(tmpdir) / "v1.json"
+            v1_path.write_text(json.dumps(v1_fixture), encoding="utf-8")
+            data = build_dashboard_data(_sample_events(), v1_json_path=v1_path)
+
+            self.assertTrue(data["has_v1"])
+            self.assertEqual(data["v1_slice"]["map_data"][0]["first_date"], "2025-12-30")
+            comb = data["combined_slices"]["all::all"]
+            self.assertEqual(comb["stats"]["total_pings"], 14)
+            self.assertEqual(comb["stats"]["unique_users"], 7)
+            self.assertEqual(comb["stats"]["countries"], 2)
+            self.assertEqual(comb["stats"]["first_date"], "2025-12-30")
+            self.assertEqual(comb["stats"]["last_date"], "2026-01-04")
+            countries = {c["country"]: c["users"] for c in comb["by_country"]}
+            self.assertEqual(countries["United States"], 2)
+            self.assertEqual(countries["Japan"], 1)
+
+            # With overlap discount (1/3 of V2's 3 users = 1 discounted -> 4 V1 + 2 net new V2 = 6)
+            est = build_dashboard_data(_sample_events(), v1_json_path=v1_path, v1_v2_overlap_rate=0.3334)
+            est_comb = est["combined_slices"]["all::all"]
+            self.assertEqual(est_comb["stats"]["unique_users"], 6)
+            self.assertEqual(est_comb["stats"]["v2_users_discounted"], 1)
+            self.assertEqual(est_comb["stats"]["total_pings"], 14)
+            self.assertEqual(est_comb["time_series"][-1]["cumulative_users"], 6)
+            self.assertEqual(est["slices"]["all::all"]["stats"]["unique_users"], 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
