@@ -728,7 +728,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="filter-group" id="era-group" style="display:none;">
         <span class="filter-label">Dataset</span>
         <div class="segmented" id="era-toggle" role="group" aria-label="Dataset era filter">
-          <button class="seg-btn active" data-era="combined" type="button">Combined (Est.)</button>
+          <button class="seg-btn active" data-era="combined" type="button">All</button>
           <button class="seg-btn" data-era="compare" type="button">Compare V1 &amp; V2</button>
           <button class="seg-btn" data-era="v2" type="button">V2 Only</button>
           <button class="seg-btn" data-era="v1" type="button">V1 Only</button>
@@ -1405,7 +1405,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           plot_bgcolor: "rgba(0,0,0,0)",
           font: { color: "#cbd5e1", family: "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif", size: 12 },
           margin: { l: 52, r: 20, t: 12, b: 42 },
-          transition: { duration: 240, easing: "cubic-in-out" },
           xaxis: { gridcolor: "rgba(255,255,255,0.06)", zerolinecolor: "rgba(255,255,255,0.12)" },
           yaxis: { gridcolor: "rgba(255,255,255,0.06)", zerolinecolor: "rgba(255,255,255,0.12)" },
           legend: { orientation: "h", yanchor: "bottom", y: 1.02, xanchor: "right", x: 1, font: { size: 11 } },
@@ -1546,7 +1545,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           const overlapPct = ((st.v1_v2_overlap_rate || 0) * 100).toFixed(1);
           document.getElementById("hero-users").textContent = isCombined ? `~${fmtCompact(st.unique_users)}` : fmtCompact(st.unique_users);
           document.getElementById("hero-users-sub").textContent = isCombined
-            ? `Est. combined V1 + V2 (${overlapPct}% IP overlap discounted; -${fmtInt(st.v2_users_discounted || 0)} V2)`
+            ? `Combined V1 + V2 (${overlapPct}% IP overlap adjusted)`
             : (currentEra === "v1" ? "V1 unique IPs" : "V2 anonymous user IDs");
           document.getElementById("hero-pings").textContent = fmtCompact(st.total_pings);
           document.getElementById("hero-pings-sub").textContent = isCombined
@@ -1585,8 +1584,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           cumUserTraces.push({
             x: tsCombined.map(d => d.date), y: tsCombined.map(d => d.cumulative_users),
             type: "scatter", mode: "lines", fill: "tozeroy",
-            line: { color: "#22d3ee", width: 3.0 }, fillcolor: "rgba(34, 211, 238, 0.22)",
-            name: "Combined Est. Users (V1 + V2)"
+            line: { color: "#38bdf8", width: 2.8 }, fillcolor: "rgba(56, 189, 248, 0.16)",
+            name: "All Users (V1 + V2)"
           });
         } else {
           if (v1 && ts1.length) {
@@ -1625,9 +1624,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (ts.length) newUserTraces.push(...buildRollingTraces(
             dates, ts.map(d => d.new_users), ts.map(d => d.avg_7d_new_users), ts.map(d => d.sd_7d_new_users),
             ts.map(d => d.avg_30d_new_users), ts.map(d => d.sd_30d_new_users),
-            currentEra === "v1" ? "#8b9cc0" : "#22d3ee",
-            currentEra === "v1" ? "rgba(139,156,192,0.22)" : "rgba(34,211,238,0.22)",
-            currentEra === "v1" ? "rgba(139,156,192,0.10)" : "rgba(34,211,238,0.10)"
+            currentEra === "v1" ? "#8b9cc0" : "#38bdf8",
+            currentEra === "v1" ? "rgba(139,156,192,0.16)" : "rgba(56,189,248,0.15)",
+            currentEra === "v1" ? "rgba(139,156,192,0.08)" : "rgba(56,189,248,0.07)",
+            currentEra === "v1" ? "rgba(139,156,192,0.28)" : "rgba(125,211,252,0.26)"
           ));
         }
         plotOrEmpty("chart-new-users", newUserTraces, { yaxis: { title: "New Users", rangemode: "tozero", gridcolor: "rgba(255,255,255,0.06)" } }, newUserTraces.length === 0);
@@ -1638,8 +1638,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           cumPingTraces.push({
             x: tsCombined.map(d => d.date), y: tsCombined.map(d => d.cumulative_pings),
             type: "scatter", mode: "lines", fill: "tozeroy",
-            line: { color: "#34d399", width: 3.0 }, fillcolor: "rgba(52, 211, 153, 0.22)",
-            name: "Combined Pings (V1 + V2)"
+            line: { color: "#10b981", width: 2.8 }, fillcolor: "rgba(16, 185, 129, 0.16)",
+            name: "All Pings (V1 + V2)"
           });
         } else {
           if (v1 && ts1.length) {
@@ -1678,9 +1678,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (ts.length) dailyPingTraces.push(...buildRollingTraces(
             dates, ts.map(d => d.daily_pings), ts.map(d => d.avg_7d_pings), ts.map(d => d.sd_7d_pings),
             ts.map(d => d.avg_30d_pings), ts.map(d => d.sd_30d_pings),
-            currentEra === "v1" ? "#8b9cc0" : "#34d399",
-            currentEra === "v1" ? "rgba(139,156,192,0.22)" : "rgba(52,211,153,0.22)",
-            currentEra === "v1" ? "rgba(139,156,192,0.10)" : "rgba(52,211,153,0.10)"
+            currentEra === "v1" ? "#8b9cc0" : "#10b981",
+            currentEra === "v1" ? "rgba(139,156,192,0.16)" : "rgba(16,185,129,0.15)",
+            currentEra === "v1" ? "rgba(139,156,192,0.08)" : "rgba(16,185,129,0.07)",
+            currentEra === "v1" ? "rgba(139,156,192,0.28)" : "rgba(52,211,153,0.26)"
           ));
         }
         plotOrEmpty("chart-daily-pings", dailyPingTraces, { yaxis: { title: "Pings / Day", rangemode: "tozero", gridcolor: "rgba(255,255,255,0.06)" } }, dailyPingTraces.length === 0);
@@ -1885,7 +1886,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         flushChartQueue();
       }
 
-      function buildRollingTraces(dates, daily, avg7, sd7, avg30, sd30, lineColor, band7Color, band30Color) {
+      function buildRollingTraces(dates, daily, avg7, sd7, avg30, sd30, lineColor, band7Color, band30Color, dotColor) {
         const up30 = avg30.map((v, i) => v + sd30[i]);
         const lo30 = avg30.map((v, i) => Math.max(0, v - sd30[i]));
         const up7 = avg7.map((v, i) => v + sd7[i]);
@@ -1912,12 +1913,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           },
           {
             x: dates, y: daily, type: "scatter", mode: "markers",
-            marker: { size: 4, color: "rgba(226,232,240,0.45)" },
+            marker: { size: 2.5, color: dotColor || "rgba(148,163,184,0.26)" },
             name: "Daily"
           },
           {
             x: dates, y: avg7, type: "scatter", mode: "lines",
-            line: { color: lineColor, width: 1.5, dash: "dot" },
+            line: { color: "rgba(241,245,249,0.55)", width: 1.3, dash: "dot" },
             name: "7-Day Avg"
           },
           {
