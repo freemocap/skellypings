@@ -323,6 +323,30 @@ class DashboardDataTests(unittest.TestCase):
             self.assertEqual(est_comb["time_series"][-1]["cumulative_users"], 6)
             self.assertEqual(est["slices"]["all::all"]["stats"]["unique_users"], 3)
 
+    def test_normalizes_country_aliases_and_filters_probe_events(self) -> None:
+        from dashboard_data import normalize_country_name
+
+        self.assertEqual(normalize_country_name("The Netherlands"), "Netherlands")
+        self.assertEqual(normalize_country_name("Türkiye"), "Turkey")
+        self.assertEqual(normalize_country_name("Congo (DRC)"), "DR Congo")
+        self.assertEqual(normalize_country_name("Democratic Republic of the Congo"), "DR Congo")
+
+        events = _sample_events() + [
+            {
+                "event_type": "runner_probe",
+                "app_name": "freemocap",
+                "app_version": "2.0.0",
+                "os_platform": "Linux 6.1",
+                "user_id": "probe-bot",
+                "timestamp": 1767600000.0,
+                "verified": True,
+                "payload": {},
+            }
+        ]
+        cleaned, excluded = filter_telemetry_events(events)
+        self.assertEqual(excluded["test_app_events"], 2)
+        self.assertNotIn("runner_probe", {e["event_type"] for e in cleaned})
+
 
 if __name__ == "__main__":
     unittest.main()

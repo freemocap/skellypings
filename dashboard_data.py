@@ -26,6 +26,26 @@ UNVERIFIED_COLLECTION = os.environ.get("FIRESTORE_COLLECTION_UNVERIFIED", "telem
 SYSTEM_EVENT_TYPES = frozenset({"rate_limited"})
 SYSTEM_USER_IDS = frozenset({"system"})
 DEFAULT_EXCLUDED_APPS = frozenset({"test"})
+DEFAULT_EXCLUDED_EVENT_TYPES = frozenset(
+    {"test", "test_ping", "test_check", "runner_probe", "deploy_test", "review_smoke", "hello"}
+)
+
+COUNTRY_NAME_ALIASES: dict[str, str] = {
+    "the netherlands": "Netherlands",
+    "türkiye": "Turkey",
+    "turkiye": "Turkey",
+    "congo (drc)": "DR Congo",
+    "democratic republic of the congo": "DR Congo",
+    "congo, democratic republic of the": "DR Congo",
+}
+
+
+def normalize_country_name(name: object) -> str:
+    """Normalize known GeoIP spelling variants across V1 and V2 datasets."""
+    raw = str(name or "").strip()
+    if not raw:
+        return "Unknown"
+    return COUNTRY_NAME_ALIASES.get(raw.lower(), raw)
 
 WEEKDAY_NAMES = (
     "Monday",
@@ -224,7 +244,10 @@ def filter_telemetry_events(
             excluded["system_events"] += 1
             continue
 
-        if not include_test_apps and app_name.lower() in DEFAULT_EXCLUDED_APPS:
+        if not include_test_apps and (
+            app_name.lower() in DEFAULT_EXCLUDED_APPS
+            or event_type.lower() in DEFAULT_EXCLUDED_EVENT_TYPES
+        ):
             excluded["test_app_events"] += 1
             continue
 
@@ -569,7 +592,7 @@ def _build_slice(
     country_users: Counter[str] = Counter()
     map_data: list[dict[str, Any]] = []
     for uid, geo in user_latest_geo.items():
-        country = str(geo.get("country") or "Unknown")
+        country = normalize_country_name(geo.get("country"))
         country_users[country] += 1
         try:
             lat_f = round(float(geo["lat"]), 4)
@@ -752,7 +775,7 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
     for pt in raw.get("map_data") or []:
         if pt.get("lat") is None or pt.get("lon") is None:
             continue
-        country = str(pt.get("country") or "Unknown")
+        country = normalize_country_name(pt.get("country"))
         country_users[country] += 1
         uidx = pt.get("user_index")
         fdate = first_date_by_uidx.get(int(uidx), fallback_first) if uidx is not None else fallback_first

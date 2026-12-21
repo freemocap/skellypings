@@ -1906,6 +1906,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           type: "bar",
           marker: { color: "#fb923c" }
         }], {
+          margin: { l: 52, r: 20, t: 12, b: 68 },
+          xaxis: { automargin: true, gridcolor: "rgba(255,255,255,0.06)" },
           yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" }
         }, cpuP.length === 0, "No CPU core specs reported in this slice.");
 
