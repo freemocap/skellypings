@@ -249,7 +249,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       color: var(--accent-purple);
     }
 
-    select.app-select,
     select.anim-select {
       background: var(--bg-page);
       color: var(--text-primary);
@@ -750,13 +749,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           </button>
         </div>
       </div>
-
-      <div class="filter-group" id="app-group">
-        <label class="filter-label" for="app-select">App</label>
-        <select id="app-select" class="app-select">
-          <option value="all">All Apps</option>
-        </select>
-      </div>
     </section>
 
     <nav class="tab-bar" role="tablist">
@@ -892,7 +884,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
       </div>
 
-      <h2 class="section-heading">Apps, Versions &amp; Events</h2>
+      <h2 class="section-heading">Versions</h2>
       <div class="grid-1">
         <div class="chart-card">
           <h3 class="chart-title">Version Adoption Over Time</h3>
@@ -900,16 +892,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="chart-plot" id="chart-version-time"></div>
         </div>
       </div>
-      <div class="grid-2">
+      <div class="grid-1">
         <div class="chart-card compact">
           <h3 class="chart-title">Top App Versions</h3>
           <p class="chart-subtitle">Unique users and pings per version</p>
           <div class="chart-plot" id="chart-by-version"></div>
-        </div>
-        <div class="chart-card compact">
-          <h3 class="chart-title">Apps &amp; Event Types</h3>
-          <p class="chart-subtitle">Event breakdown across instrumented telemetry hooks</p>
-          <div class="chart-plot" id="chart-by-event"></div>
         </div>
       </div>
 
@@ -1517,7 +1504,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
         const isV1Only = currentEra === "v1";
         document.getElementById("ver-group").style.opacity = isV1Only ? "0.45" : "1";
-        document.getElementById("app-group").style.opacity = isV1Only ? "0.45" : "1";
       }
 
       function renderAnalytics() {
@@ -1827,21 +1813,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           margin: { l: 110, r: 20, t: 12, b: 36 },
           yaxis: { dtick: 1, automargin: true }
         }, byVer.length === 0);
-
-        // 12. Event Types (and App breakdown if multiple apps)
-        const byEvt = (slice.by_event_type || []).slice(0, 12).reverse();
-        plotOrEmpty("chart-by-event", [{
-          y: byEvt.map(e => e.event_type),
-          x: byEvt.map(e => e.pings),
-          type: "bar",
-          orientation: "h",
-          marker: { color: "#fbbf24" },
-          hovertemplate: "%{y}: %{x:,} pings<extra></extra>"
-        }], {
-          margin: { l: 130, r: 20, t: 12, b: 36 },
-          xaxis: { title: "Pings", gridcolor: "rgba(255,255,255,0.06)" },
-          yaxis: { dtick: 1, automargin: true }
-        }, byEvt.length === 0);
 
         // 13. OS Distribution
         const byOs = slice.by_os || [];
@@ -3012,12 +2983,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           });
         });
 
-        const appSelect = document.getElementById("app-select");
-        appSelect.addEventListener("change", () => {
-          currentApp = appSelect.value;
-          onFilterChanged();
-        });
-
         document.querySelectorAll(".tab-btn").forEach(btn => {
           btn.addEventListener("click", () => {
             document.querySelectorAll(".tab-btn").forEach(b => {
@@ -3073,15 +3038,47 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         });
       }
 
-      function populateAppOptions() {
-        const appSelect = document.getElementById("app-select");
-        appSelect.innerHTML = '<option value="all">All Apps</option>';
-        for (const app of (DATA.apps || [])) {
-          const opt = document.createElement("option");
-          opt.value = app;
-          opt.textContent = app;
-          appSelect.appendChild(opt);
+      function wireParentStickyToolbar() {
+        const toolbar = document.querySelector(".toolbar");
+        if (!toolbar) return;
+        let parentWin = null;
+        let frameEl = null;
+        try {
+          if (window.parent && window.parent !== window && window.frameElement) {
+            // Verify same-origin access to parent document.
+            void window.parent.document.documentElement;
+            parentWin = window.parent;
+            frameEl = window.frameElement;
+          }
+        } catch (_) {
+          return;
         }
+        if (!parentWin || !frameEl) return;
+
+        // Inside a full-height same-origin iframe, CSS position:sticky cannot track parent scroll.
+        // Translate the toolbar smoothly to stay pinned just below the parent site's sticky header.
+        toolbar.style.position = "relative";
+        toolbar.style.top = "auto";
+        toolbar.style.willChange = "transform";
+
+        let rafId = null;
+        const syncPos = () => {
+          rafId = null;
+          const header = parentWin.document.querySelector("header, nav.navbar, .site-header");
+          const headerBottom = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+          const frameTop = frameEl.getBoundingClientRect().top;
+          const naturalTop = toolbar.offsetTop;
+          const maxShift = Math.max(0, document.documentElement.scrollHeight - naturalTop - toolbar.offsetHeight - 16);
+          const desired = Math.max(0, Math.min(maxShift, (headerBottom + 8) - (frameTop + naturalTop)));
+          toolbar.style.transform = desired > 0.5 ? `translateY(${Math.round(desired)}px)` : "";
+        };
+        const scheduleSync = () => {
+          if (rafId === null) rafId = parentWin.requestAnimationFrame(syncPos);
+        };
+        parentWin.addEventListener("scroll", scheduleSync, { passive: true });
+        parentWin.addEventListener("resize", scheduleSync, { passive: true });
+        window.addEventListener("resize", scheduleSync, { passive: true });
+        scheduleSync();
       }
 
       function populateMetadata() {
@@ -3121,9 +3118,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         } else {
           currentEra = "v2";
         }
-        populateAppOptions();
         populateMetadata();
         wireControls();
+        wireParentStickyToolbar();
         updateBadges();
         renderAnalytics();
         animationDirty = true;

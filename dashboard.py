@@ -72,6 +72,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Include events with app_name='test' (excluded by default).",
     )
     parser.add_argument(
+        "--all-apps",
+        action="store_true",
+        help="Include non-FreeMoCap apps (by default only FreeMoCap events are included).",
+    )
+    parser.add_argument(
         "--event-type",
         default="app_opened",
         help="Primary V2 event_type for ping/user/retention counts (default: app_opened; use 'all' for all event types).",
@@ -166,6 +171,8 @@ def main(argv: list[str] | None = None) -> int:
 
     primary_event_type = None if args.event_type.lower() == "all" else args.event_type
 
+    allowed_apps = None if (args.all_apps or args.include_test_apps) else frozenset({"freemocap"})
+
     dashboard_data = build_dashboard_data(
         raw_events=raw_events,
         source_label=source_label,
@@ -173,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
         primary_event_type=primary_event_type,
         v1_json_path=v1_json_path,
         v1_v2_overlap_rate=args.v1_v2_overlap,
+        allowed_apps=allowed_apps,
     )
 
     args.output_dir.mkdir(parents=True, exist_ok=True)

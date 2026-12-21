@@ -226,19 +226,23 @@ def _rolling_mean_sd(values: list[int], window: int) -> tuple[list[float], list[
 def filter_telemetry_events(
     raw_events: list[dict[str, Any]],
     include_test_apps: bool = False,
+    allowed_apps: set[str] | frozenset[str] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Filter out server-side system events, invalid timestamps, and optional test apps."""
+    """Filter out server-side system events, invalid timestamps, non-target apps, and optional test apps."""
     cleaned: list[dict[str, Any]] = []
     excluded = {
         "system_events": 0,
         "test_app_events": 0,
+        "other_app_events": 0,
         "missing_timestamp": 0,
     }
+    allowed_lower = {a.lower() for a in allowed_apps} if allowed_apps is not None else None
 
     for event in raw_events:
         event_type = str(event.get("event_type") or "").strip()
         user_id = str(event.get("user_id") or "").strip()
-        app_name = str(event.get("app_name") or "").strip()
+        # Early V2 FreeMoCap builds omitted app_name; treat empty app_name as freemocap.
+        app_name = str(event.get("app_name") or "").strip() or "freemocap"
 
         if event_type in SYSTEM_EVENT_TYPES or user_id in SYSTEM_USER_IDS:
             excluded["system_events"] += 1
@@ -249,6 +253,10 @@ def filter_telemetry_events(
             or event_type.lower() in DEFAULT_EXCLUDED_EVENT_TYPES
         ):
             excluded["test_app_events"] += 1
+            continue
+
+        if allowed_lower is not None and app_name.lower() not in allowed_lower:
+            excluded["other_app_events"] += 1
             continue
 
         ts = _coerce_timestamp(event)
@@ -1119,11 +1127,13 @@ def build_dashboard_data(
     primary_event_type: str | None = "app_opened",
     v1_json_path: Path | None = None,
     v1_v2_overlap_rate: float = 0.0,
+    allowed_apps: set[str] | frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """Aggregate raw telemetry events into the full multi-slice dashboard dataset."""
     cleaned, excluded = filter_telemetry_events(
         raw_events=raw_events,
         include_test_apps=include_test_apps,
+        allowed_apps=allowed_apps,
     )
 
     app_counts = Counter(
