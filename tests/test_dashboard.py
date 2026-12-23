@@ -6,7 +6,7 @@ import json
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -145,7 +145,58 @@ def _sample_events() -> list[dict[str, object]]:
     ]
 
 
+def _v1_export(ping_days: dict[int, list[str]]) -> dict[str, object]:
+    """V1 export in which each user pings once on each of their listed days."""
+    all_days = sorted(day for user_days in ping_days.values() for day in user_days)
+    pings_per_user = [len(user_days) for user_days in ping_days.values()]
+    return {
+        "stats": {
+            "total_records": len(all_days),
+            "unique_users": len(ping_days),
+            "median_per_user": 1,
+            "max_per_user": max(pings_per_user),
+        },
+        "time_series": [
+            {
+                "date": day,
+                "daily_records": all_days.count(day),
+                "daily_users": all_days.count(day),
+                "new_users": sum(user_days[0] == day for user_days in ping_days.values()),
+            }
+            for day in sorted(set(all_days))
+        ],
+        "map_data": [
+            {"lat": 35.68, "lon": 139.69, "city": "Tokyo", "country": "Japan", "country_code": "JP", "user_index": user, "count": len(user_days)}
+            for user, user_days in ping_days.items()
+        ],
+        "lifespan_data": [
+            {
+                "user_index": user,
+                "first_ping": f"{user_days[0]}T08:00:00+00:00",
+                "last_ping": f"{user_days[-1]}T08:00:00+00:00",
+                "lifespan_days": float((date.fromisoformat(user_days[-1]) - date.fromisoformat(user_days[0])).days),
+                "ping_count": len(user_days),
+            }
+            for user, user_days in ping_days.items()
+        ],
+        "hourly_data": [{"hour": 8, "count": len(all_days)}],
+        "pings_distribution": [
+            {"pings": pings, "users": pings_per_user.count(pings)} for pings in sorted(set(pings_per_user))
+        ],
+    }
+
+
 class DashboardDataTests(unittest.TestCase):
+    def _combined_active_users(self, v1_ping_days: dict[int, list[str]], v1_v2_overlap_rate: float = 0.0) -> dict[str, int]:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            v1_path = Path(tmpdir) / "v1.json"
+            v1_path.write_text(json.dumps(_v1_export(v1_ping_days)), encoding="utf-8")
+            data = build_dashboard_data(
+                _sample_events(), v1_json_path=v1_path, v1_v2_overlap_rate=v1_v2_overlap_rate
+            )
+        windows = data["combined_slices"]["all::all"]["windows"]
+        return {key: window["active_users"] for key, window in windows.items()}
+
     def test_filters_system_and_test_events(self) -> None:
         cleaned, excluded = filter_telemetry_events(_sample_events(), include_test_apps=False)
         self.assertEqual(len(cleaned), 5)
@@ -179,8 +230,13 @@ class DashboardDataTests(unittest.TestCase):
         self.assertEqual(st["unique_users"], 3)
         self.assertEqual(st["repeat_users"], 1)
         self.assertEqual(st["repeat_rate"], 33.3)
+        self.assertEqual(st["sd_per_user"], 0.47)
         self.assertEqual(st["first_date"], "2026-01-01")
         self.assertEqual(st["last_date"], "2026-01-04")
+        self.assertEqual(all_slice["windows"]["all"]["pings"], 4)
+        self.assertEqual(all_slice["windows"]["all"]["active_users"], 3)
+        self.assertEqual(all_slice["windows"]["24h"]["pings"], 2)
+        self.assertEqual(all_slice["windows"]["24h"]["active_users"], 2)
 
         event_types = {e["event_type"]: e["pings"] for e in all_slice["by_event_type"]}
         self.assertEqual(event_types["app_opened"], 4)
@@ -258,6 +314,10 @@ class DashboardDataTests(unittest.TestCase):
             self.assertIn('id="verification-toggle"', html)
             self.assertIn('id="tab-analytics"', html)
             self.assertIn('id="tab-animation"', html)
+            self.assertIn('id="window-strip"', html)
+            self.assertIn('id="stat-mean-val"', html)
+            self.assertIn('id="stat-sd-val"', html)
+            self.assertNotIn('class="hero-grid"', html)
             self.assertIn('id="skellypings-data"', html)
             self.assertNotIn("secret-uid-alice", html)
 
@@ -322,6 +382,24 @@ class DashboardDataTests(unittest.TestCase):
             self.assertEqual(est_comb["stats"]["total_pings"], 14)
             self.assertEqual(est_comb["time_series"][-1]["cumulative_users"], 6)
             self.assertEqual(est["slices"]["all::all"]["stats"]["unique_users"], 3)
+
+    # In the V2 sample, Alice opens the app on Jan 1 and Jan 4, Bob on Jan 2 and Carol on Jan 3.
+    def test_combined_windows_count_each_active_user_once(self) -> None:
+        active = self._combined_active_users(
+            {1: ["2025-12-30", "2025-12-31"], 2: ["2025-12-31"], 3: ["2025-12-10"]}
+        )
+        self.assertEqual(active, {"24h": 2, "7d": 5, "30d": 6, "6m": 6, "1y": 6, "all": 6})
+
+    def test_combined_windows_end_on_the_newest_day_when_v1_is_newer(self) -> None:
+        active = self._combined_active_users({1: ["2026-01-08", "2026-01-10"]})
+        self.assertEqual(active, {"24h": 1, "7d": 2, "30d": 4, "6m": 4, "1y": 4, "all": 4})
+
+    def test_combined_active_users_apply_the_overlap_discount(self) -> None:
+        active = self._combined_active_users(
+            {1: ["2025-12-30", "2025-12-31"], 2: ["2025-12-31"], 3: ["2025-12-10"]},
+            v1_v2_overlap_rate=0.3334,
+        )
+        self.assertEqual(active, {"24h": 2, "7d": 4, "30d": 5, "6m": 5, "1y": 5, "all": 5})
 
     def test_normalizes_country_aliases_and_filters_probe_events(self) -> None:
         from dashboard_data import normalize_country_name

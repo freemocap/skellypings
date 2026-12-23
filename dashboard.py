@@ -63,7 +63,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--title",
-        default="SkellyPings Data Dashboard",
+        default="FreeMoCap Usage Statistics",
         help="Title displayed in the generated HTML dashboard.",
     )
     parser.add_argument(
@@ -101,8 +101,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--v1-v2-overlap",
         type=float,
-        default=0.0079,
-        help="Estimated share (0.0-1.0) of V2 users who also appeared in V1, discounted in Combined (Est.) mode (default: 0.0079 from exact IP-overlap check).",
+        default=0.0,
+        help="Optional share (0.0-1.0) of V2 users discounted for V1 overlap (default: 0.0).",
     )
     parser.add_argument(
         "--no-embed",

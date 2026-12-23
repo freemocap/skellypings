@@ -66,7 +66,7 @@ USER_TIERS: tuple[tuple[str, str, int, int | None, str], ...] = (
 )
 
 LIFESPAN_BUCKETS: tuple[tuple[str, float, float | None], ...] = (
-    ("Single ping", 0.0, 0.0),
+    ("Single session", 0.0, 0.0),
     ("< 1 day", 0.000001, 1.0),
     ("1–7 days", 1.0, 7.0),
     ("8–30 days", 7.0, 30.0),
@@ -206,6 +206,42 @@ def _normalize_python_version(version: Any) -> str | None:
     return str(version).strip()
 
 
+def _distribution_sd(pings_distribution: list[dict[str, Any]], mean_val: float) -> float:
+    total_users = sum(int(item["users"]) for item in pings_distribution)
+    if total_users <= 1:
+        return 0.0
+    var = sum(int(item["users"]) * ((float(item["pings"]) - mean_val) ** 2) for item in pings_distribution) / total_users
+    return round(math.sqrt(max(0.0, var)), 2)
+
+
+def _windows_from_time_series(
+    time_series: list[dict[str, Any]],
+    total_pings: int,
+    unique_users: int,
+) -> dict[str, dict[str, int]]:
+    specs = (("24h", 1), ("7d", 7), ("30d", 30), ("6m", 180), ("1y", 365))
+    out: dict[str, dict[str, int]] = {}
+    if not time_series:
+        for key, _ in specs:
+            out[key] = {"pings": 0, "new_users": 0, "active_users": 0}
+        out["all"] = {"pings": total_pings, "new_users": unique_users, "active_users": unique_users}
+        return out
+    last_d = date.fromisoformat(time_series[-1]["date"])
+    for key, days in specs:
+        cutoff = (last_d - timedelta(days=days - 1)).isoformat()
+        pings = 0
+        new_users = 0
+        active_users = 0
+        for row in time_series:
+            if row["date"] >= cutoff:
+                pings += int(row.get("daily_pings") or 0)
+                new_users += int(row.get("new_users") or 0)
+                active_users += int(row.get("daily_users") or 0)
+        out[key] = {"pings": pings, "new_users": new_users, "active_users": active_users}
+    out["all"] = {"pings": total_pings, "new_users": unique_users, "active_users": unique_users}
+    return out
+
+
 def _rolling_mean_sd(values: list[int], window: int) -> tuple[list[float], list[float]]:
     means: list[float] = []
     sds: list[float] = []
@@ -319,6 +355,7 @@ def _build_slice(
                 "repeat_rate": 0.0,
                 "mean_per_user": 0.0,
                 "median_per_user": 0.0,
+                "sd_per_user": 0.0,
                 "max_per_user": 0,
                 "verified_pings": 0,
                 "unverified_pings": 0,
@@ -333,9 +370,11 @@ def _build_slice(
                 "active_days": 0,
             },
             "time_series": [],
+            "windows": _windows_from_time_series([], 0, 0),
             "version_time_series": {"dates": [], "versions": [], "series": {}},
             "map_data": [],
             "by_country": [],
+            "users_by_last_date": {},
             "pings_distribution": [],
             "user_tiers": [
                 {"key": key, "label": label, "users": 0, "pct": 0.0, "color": color}
@@ -375,6 +414,7 @@ def _build_slice(
     user_first_ts: dict[str, float] = {}
     user_last_ts: dict[str, float] = {}
     user_first_date: dict[str, date] = {}
+    user_last_date: dict[str, date] = {}
     user_latest_specs: dict[str, dict[str, Any]] = {}
     user_latest_geo: dict[str, dict[str, Any]] = {}
     user_os_family: dict[str, str] = {}
@@ -408,6 +448,7 @@ def _build_slice(
             user_first_date[uid] = d
         if uid not in user_last_ts or ts > user_last_ts[uid]:
             user_last_ts[uid] = ts
+            user_last_date[uid] = d
 
         daily_pings[d] += 1
         daily_users_sets[d].add(uid)
@@ -511,6 +552,21 @@ def _build_slice(
         {"pings": ping_count, "users": user_count}
         for ping_count, user_count in sorted(pings_dist_counter.items())
     ]
+    sd_per_user = _distribution_sd(pings_distribution, mean_per_user)
+
+    last_ts = max(e["timestamp"] for e in primary_events)
+    windows: dict[str, dict[str, int]] = {}
+    for wkey, wdays in (("24h", 1), ("7d", 7), ("30d", 30), ("6m", 180), ("1y", 365)):
+        cutoff_ts = last_ts - (wdays * 86400.0)
+        w_pings = 0
+        w_active: set[str] = set()
+        for ev in primary_events:
+            if ev["timestamp"] >= cutoff_ts:
+                w_pings += 1
+                w_active.add(ev["user_id"])
+        w_new = sum(1 for uid, fts in user_first_ts.items() if fts >= cutoff_ts)
+        windows[wkey] = {"pings": w_pings, "new_users": w_new, "active_users": len(w_active)}
+    windows["all"] = {"pings": total_pings, "new_users": unique_users, "active_users": unique_users}
 
     user_tiers: list[dict[str, Any]] = []
     for key, label, low, high, color in USER_TIERS:
@@ -617,6 +673,7 @@ def _build_slice(
                 "country_code": str(geo.get("country_code") or ""),
                 "count": user_ping_counts[uid],
                 "first_date": user_first_date[uid].isoformat(),
+                "last_date": user_last_date[uid].isoformat(),
             }
         )
     map_data.sort(key=lambda pt: pt["first_date"])
@@ -630,6 +687,7 @@ def _build_slice(
             "repeat_rate": repeat_rate,
             "mean_per_user": mean_per_user,
             "median_per_user": median_per_user,
+            "sd_per_user": sd_per_user,
             "max_per_user": max_per_user,
             "verified_pings": verified_pings,
             "unverified_pings": unverified_pings,
@@ -644,6 +702,7 @@ def _build_slice(
             "active_days": len(daily_pings),
         },
         "time_series": time_series,
+        "windows": windows,
         "version_time_series": {
             "dates": [d.isoformat() for d in all_dates],
             "versions": tracked_versions,
@@ -654,6 +713,7 @@ def _build_slice(
             {"country": country, "users": users}
             for country, users in country_users.most_common()
         ],
+        "users_by_last_date": dict(Counter(d.isoformat() for d in user_last_date.values())),
         "pings_distribution": pings_distribution,
         "user_tiers": user_tiers,
         "lifespan_stats": lifespan_stats,
@@ -769,13 +829,17 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
             }
         )
 
-    # Join V1 lifespan_data (first_ping) with map_data via user_index for animated map playback.
+    # Join V1 lifespan_data (first_ping / last_ping) with map_data via user_index for animated map & window filtering.
     first_date_by_uidx: dict[int, str] = {}
+    last_date_by_uidx: dict[int, str] = {}
     for ls_item in raw.get("lifespan_data") or []:
         uidx = ls_item.get("user_index")
         fp = str(ls_item.get("first_ping") or "")
+        lp = str(ls_item.get("last_ping") or "")
         if uidx is not None and len(fp) >= 10:
             first_date_by_uidx[int(uidx)] = fp[:10]
+        if uidx is not None and len(lp) >= 10:
+            last_date_by_uidx[int(uidx)] = lp[:10]
 
     fallback_first = first_day.isoformat() if first_day else ""
     map_data: list[dict[str, Any]] = []
@@ -787,6 +851,7 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
         country_users[country] += 1
         uidx = pt.get("user_index")
         fdate = first_date_by_uidx.get(int(uidx), fallback_first) if uidx is not None else fallback_first
+        ldate = last_date_by_uidx.get(int(uidx), fdate) if uidx is not None else fdate
         map_data.append(
             {
                 "lat": round(float(pt["lat"]), 4),
@@ -797,6 +862,7 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
                 "country_code": str(pt.get("country_code") or ""),
                 "count": int(pt.get("count") or 1),
                 "first_date": fdate,
+                "last_date": ldate,
             }
         )
     map_data.sort(key=lambda item: item["first_date"])
@@ -827,20 +893,69 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
         )
 
     ls_raw = raw.get("lifespan_stats") or {}
-    ls_hist_raw = raw.get("lifespan_histogram") or []
-    lifespan_stats = {
-        "mean_days": round(float(ls_raw.get("mean_lifespan_days") or 0.0), 1),
-        "median_days": round(float(ls_raw.get("median_lifespan_days") or 0.0), 1),
-        "max_days": round(float(ls_raw.get("max_lifespan_days") or 0.0), 1),
-        "multi_session_users": int(ls_raw.get("users_multi_session") or repeat_users),
-        "histogram": [
-            {"label": str(item.get("label") or ""), "count": int(item.get("count") or 0)}
-            for item in ls_hist_raw
-        ],
-    }
+    ls_data = raw.get("lifespan_data") or []
+    if ls_data:
+        multi_lifespans = [
+            max(0.0, float(item.get("lifespan_days") or 0.0))
+            for item in ls_data
+            if int(item.get("ping_count") or 0) > 1
+        ]
+        all_lifespans = [max(0.0, float(item.get("lifespan_days") or 0.0)) for item in ls_data]
+        ls_hist: list[dict[str, Any]] = []
+        for label, low, high in LIFESPAN_BUCKETS:
+            if low == 0.0 and high == 0.0:
+                count = sum(1 for item in ls_data if int(item.get("ping_count") or 0) == 1)
+            else:
+                count = sum(
+                    1
+                    for item in ls_data
+                    if int(item.get("ping_count") or 0) > 1
+                    and (
+                        low <= max(0.0, float(item.get("lifespan_days") or 0.0))
+                        and (high is None or max(0.0, float(item.get("lifespan_days") or 0.0)) < high)
+                    )
+                )
+                if low == 0.000001:
+                    count += sum(
+                        1
+                        for item in ls_data
+                        if int(item.get("ping_count") or 0) > 1
+                        and max(0.0, float(item.get("lifespan_days") or 0.0)) == 0.0
+                    )
+            ls_hist.append({"label": label, "count": count})
+        lifespan_stats = {
+            "mean_days": round(sum(multi_lifespans) / len(multi_lifespans), 1) if multi_lifespans else 0.0,
+            "median_days": round(float(statistics.median(multi_lifespans)), 1) if multi_lifespans else 0.0,
+            "max_days": round(max(all_lifespans), 1) if all_lifespans else 0.0,
+            "multi_session_users": len(multi_lifespans),
+            "histogram": ls_hist,
+        }
+    else:
+        ls_hist_raw = raw.get("lifespan_histogram") or []
+        lifespan_stats = {
+            "mean_days": round(float(ls_raw.get("mean_lifespan_days") or 0.0), 1),
+            "median_days": round(float(ls_raw.get("median_lifespan_days") or 0.0), 1),
+            "max_days": round(float(ls_raw.get("max_lifespan_days") or 0.0), 1),
+            "multi_session_users": int(ls_raw.get("users_multi_session") or repeat_users),
+            "histogram": [
+                {"label": str(item.get("label") or ""), "count": int(item.get("count") or 0)}
+                for item in ls_hist_raw
+            ],
+        }
 
     hourly_map = {int(h["hour"]): int(h["count"]) for h in (raw.get("hourly_data") or [])}
     hourly_data = [{"hour": h, "count": hourly_map.get(h, 0)} for h in range(24)]
+    mean_per_user = round(total_pings / unique_users, 2) if unique_users else 0.0
+    sd_per_user = _distribution_sd(pings_dist, mean_per_user)
+    windows = _windows_from_time_series(time_series, total_pings, unique_users)
+    if ls_data and last_day:
+        for wkey, wdays in (("24h", 1), ("7d", 7), ("30d", 30), ("6m", 180), ("1y", 365)):
+            cutoff = (last_day - timedelta(days=wdays - 1)).isoformat()
+            w_active = sum(
+                1 for item in ls_data
+                if str(item.get("last_ping") or item.get("first_ping") or "")[:10] >= cutoff
+            )
+            windows[wkey]["active_users"] = max(windows[wkey]["new_users"], w_active)
 
     return {
         "stats": {
@@ -849,8 +964,9 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
             "unique_users": unique_users,
             "repeat_users": repeat_users,
             "repeat_rate": repeat_rate,
-            "mean_per_user": round(total_pings / unique_users, 2) if unique_users else 0.0,
+            "mean_per_user": mean_per_user,
             "median_per_user": float(v1_stats.get("median_per_user") or 1),
+            "sd_per_user": sd_per_user,
             "max_per_user": int(v1_stats.get("max_per_user") or 0),
             "verified_pings": total_pings,
             "unverified_pings": 0,
@@ -865,16 +981,18 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
             "active_days": sum(1 for v in daily_pings_seq if v > 0),
         },
         "time_series": time_series,
+        "windows": windows,
         "version_time_series": {
             "dates": [d.isoformat() for d in all_dates],
-            "versions": ["v1 (legacy)"],
-            "series": {"v1 (legacy)": daily_pings_seq},
+            "versions": ["v1.*"],
+            "series": {"v1.*": daily_pings_seq},
         },
         "map_data": map_data,
         "by_country": [
             {"country": country, "users": users}
             for country, users in country_users.most_common()
         ],
+        "users_by_last_date": dict(Counter(last_date_by_uidx.values())),
         "pings_distribution": pings_dist,
         "user_tiers": user_tiers,
         "lifespan_stats": lifespan_stats,
@@ -883,9 +1001,9 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
             {"day": day_name, "count": weekday_counts.get(idx, 0)}
             for idx, day_name in enumerate(WEEKDAY_NAMES)
         ],
-        "by_app": [{"name": "freemocap (v1)", "pings": total_pings, "users": unique_users}],
-        "by_version": [{"version": "v1 (legacy)", "pings": total_pings, "users": unique_users}],
-        "by_event_type": [{"event_type": "app_opened (v1)", "pings": total_pings, "users": unique_users}],
+        "by_app": [{"name": "freemocap (v1.*)", "pings": total_pings, "users": unique_users}],
+        "by_version": [{"version": "v1.*", "pings": total_pings, "users": unique_users}],
+        "by_event_type": [{"event_type": "app_opened (v1.*)", "pings": total_pings, "users": unique_users}],
         "by_os": [],
         "by_os_platform": [],
         "by_arch": [],
@@ -897,6 +1015,13 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
             "cpu_logical": [],
         },
     }
+
+
+def _active_users_since(slice_data: dict[str, Any], cutoff: str) -> int:
+    """Count each user active on or after `cutoff` once, using the date of their last ping."""
+    return sum(
+        users for last_date, users in slice_data["users_by_last_date"].items() if last_date >= cutoff
+    )
 
 
 def _merge_v1_and_v2_slice(
@@ -1031,9 +1156,9 @@ def _merge_v1_and_v2_slice(
     v1_daily_by_iso = {row["date"]: int(row["daily_pings"]) for row in v1_slice["time_series"]}
     v2_vts = v2_slice["version_time_series"]
     v2_date_idx = {d_str: idx for idx, d_str in enumerate(v2_vts["dates"])}
-    combined_versions = ["v1 (legacy)"] + list(v2_vts["versions"])
+    combined_versions = ["v1.*"] + list(v2_vts["versions"])
     combined_series: dict[str, list[int]] = {
-        "v1 (legacy)": [v1_daily_by_iso.get(d.isoformat(), 0) for d in all_dates]
+        "v1.*": [v1_daily_by_iso.get(d.isoformat(), 0) for d in all_dates]
     }
     for ver in v2_vts["versions"]:
         src = v2_vts["series"].get(ver, [])
@@ -1066,6 +1191,49 @@ def _merge_v1_and_v2_slice(
 
     verified_pings = st1["verified_pings"] + st2["verified_pings"]
     unverified_pings = st1["unverified_pings"] + st2["unverified_pings"]
+    mean_per_user = round(total_pings / unique_users, 2) if unique_users else 0.0
+    sd_per_user = _distribution_sd(pings_distribution, mean_per_user)
+    windows = _windows_from_time_series(time_series, total_pings, unique_users)
+    # Prefer exact V2 deduplicated active_users when a recent window falls strictly after V1 ended.
+    v1_last = st1.get("last_date") or ""
+    v2_windows = v2_slice.get("windows") or {}
+    if time_series and v2_windows:
+        last_d = date.fromisoformat(time_series[-1]["date"])
+        for wkey, wdays in (("24h", 1), ("7d", 7), ("30d", 30), ("6m", 180), ("1y", 365)):
+            cutoff = (last_d - timedelta(days=wdays - 1)).isoformat()
+            if v1_last and cutoff > v1_last and wkey in v2_windows:
+                windows[wkey] = dict(v2_windows[wkey])
+            else:
+                # Summing daily users would count someone once per day they were active.
+                windows[wkey]["active_users"] = _active_users_since(v1_slice, cutoff) + round(
+                    _active_users_since(v2_slice, cutoff) * retain
+                )
+
+    ls1 = v1_slice.get("lifespan_stats") or {}
+    ls2 = v2_slice.get("lifespan_stats") or {}
+    ls1_map = {b["label"]: int(b["count"]) for b in (ls1.get("histogram") or [])}
+    ls2_map = {b["label"]: int(b["count"]) for b in (ls2.get("histogram") or [])}
+    merged_ls_hist = [
+        {"label": label, "count": ls1_map.get(label, 0) + ls2_map.get(label, 0)}
+        for label, _, _ in LIFESPAN_BUCKETS
+    ]
+    m1 = int(ls1.get("multi_session_users") or 0)
+    m2 = int(ls2.get("multi_session_users") or 0)
+    m_tot = m1 + m2
+    merged_ls_mean = (
+        round((m1 * float(ls1.get("mean_days") or 0.0) + m2 * float(ls2.get("mean_days") or 0.0)) / m_tot, 1)
+        if m_tot > 0
+        else 0.0
+    )
+    merged_lifespan_stats = {
+        "mean_days": merged_ls_mean,
+        "median_days": round(float(ls2.get("median_days") or 0.0), 1) if m1 == 0 else round(
+            (m1 * float(ls1.get("median_days") or 0.0) + m2 * float(ls2.get("median_days") or 0.0)) / m_tot, 1
+        ) if m_tot > 0 else 0.0,
+        "max_days": round(max(float(ls1.get("max_days") or 0.0), float(ls2.get("max_days") or 0.0)), 1),
+        "multi_session_users": m_tot,
+        "histogram": merged_ls_hist,
+    }
 
     return {
         "stats": {
@@ -1074,8 +1242,9 @@ def _merge_v1_and_v2_slice(
             "unique_users": unique_users,
             "repeat_users": repeat_users,
             "repeat_rate": repeat_rate,
-            "mean_per_user": round(total_pings / unique_users, 2) if unique_users else 0.0,
+            "mean_per_user": mean_per_user,
             "median_per_user": median_per_user,
+            "sd_per_user": sd_per_user,
             "max_per_user": max(st1["max_per_user"], st2["max_per_user"]),
             "verified_pings": verified_pings,
             "unverified_pings": unverified_pings,
@@ -1094,6 +1263,7 @@ def _merge_v1_and_v2_slice(
             "v2_users_discounted": v2_users_discounted,
         },
         "time_series": time_series,
+        "windows": windows,
         "version_time_series": {
             "dates": [d.isoformat() for d in all_dates],
             "versions": combined_versions,
@@ -1106,7 +1276,7 @@ def _merge_v1_and_v2_slice(
         ],
         "pings_distribution": pings_distribution,
         "user_tiers": user_tiers,
-        "lifespan_stats": v2_slice["lifespan_stats"],
+        "lifespan_stats": merged_lifespan_stats,
         "hourly_data": hourly_data,
         "weekday_data": weekday_data,
         "by_app": v1_slice["by_app"] + v2_slice["by_app"],

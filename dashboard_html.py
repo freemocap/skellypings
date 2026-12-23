@@ -101,71 +101,266 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       justify-content: space-between;
       align-items: flex-end;
       gap: 16px;
-      margin-bottom: 24px;
+      margin-bottom: 18px;
     }
 
     .header h1 {
       margin: 0;
-      font-size: 1.85rem;
+      font-size: 1.8rem;
       font-weight: 700;
       letter-spacing: -0.02em;
     }
 
     .header-sub {
       color: var(--text-secondary);
-      font-size: 0.9rem;
-      margin-top: 4px;
+      font-size: 0.86rem;
+      margin-top: 3px;
     }
 
-    .hero-grid {
+    .header-sub a {
+      color: var(--accent-cyan);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .header-sub a:hover {
+      text-decoration: underline;
+    }
+
+    .kpi-primary {
+      position: relative;
+      z-index: 1100;
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
-      margin-bottom: 22px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
     }
 
-    .hero-card {
-      border-radius: var(--radius-lg);
-      padding: 26px 20px;
-      text-align: center;
-      border: 1px solid var(--border-subtle);
+    .kpi-headline {
+      position: relative;
       background: var(--bg-surface);
-      transition: transform 0.15s ease;
+      border: 1px solid var(--border-subtle);
+      border-top: 3px solid var(--accent-cyan);
+      border-radius: var(--radius-md);
+      padding: 15px 16px 13px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
     }
 
-    .hero-card.purple {
-      background: linear-gradient(145deg, var(--accent-purple-bg), rgba(28, 28, 40, 0.95));
-      border-color: var(--accent-purple-border);
+    .kpi-headline:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+      background: var(--bg-card);
+      z-index: 20;
     }
 
-    .hero-card.green {
-      background: linear-gradient(145deg, var(--accent-green-bg), rgba(28, 28, 40, 0.95));
-      border-color: var(--accent-green-border);
-    }
+    .kpi-headline.users { border-top-color: var(--accent-purple); }
+    .kpi-headline.pings { border-top-color: var(--accent-green); }
+    .kpi-headline.returning { border-top-color: var(--accent-cyan); }
+    .kpi-headline.per-user { border-top-color: #60a5fa; }
+    .kpi-headline.countries { border-top-color: var(--accent-amber); }
 
-    .hero-card.amber {
-      background: linear-gradient(145deg, var(--accent-amber-bg), rgba(28, 28, 40, 0.95));
-      border-color: var(--accent-amber-border);
-    }
-
-    .hero-value {
-      font-size: 2.55rem;
+    .kpi-headline .kpi-val {
+      font-size: 1.85rem;
       font-weight: 800;
       letter-spacing: -0.03em;
       line-height: 1.1;
+      font-variant-numeric: tabular-nums;
     }
 
-    .hero-card.purple .hero-value { color: var(--accent-purple); }
-    .hero-card.green .hero-value { color: var(--accent-green); }
-    .hero-card.amber .hero-value { color: var(--accent-amber); }
+    .kpi-headline.users .kpi-val { color: var(--accent-purple); }
+    .kpi-headline.pings .kpi-val { color: var(--accent-green); }
+    .kpi-headline.returning .kpi-val { color: var(--accent-cyan); }
+    .kpi-headline.per-user .kpi-val {
+      color: #60a5fa;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
 
-    .hero-label {
-      margin-top: 8px;
-      font-size: 0.8rem;
+    .kpi-sd-inline {
+      font-size: 1.05rem;
       font-weight: 600;
-      letter-spacing: 0.12em;
       color: var(--text-secondary);
+      letter-spacing: -0.01em;
+    }
+    .kpi-headline.countries .kpi-val { color: var(--accent-amber); }
+
+    .kpi-headline .kpi-lbl {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.07em;
       text-transform: uppercase;
+      color: var(--text-secondary);
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .kpi-info-dot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      color: var(--text-secondary);
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: none;
+      letter-spacing: 0;
+      flex-shrink: 0;
+    }
+
+    .kpi-popover {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 8px);
+      min-width: 225px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: rgba(15, 18, 30, 0.97);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-4px);
+      transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+      pointer-events: none;
+      z-index: 1000;
+    }
+
+    .kpi-headline:hover .kpi-popover,
+    .kpi-headline:focus-visible .kpi-popover {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+
+    .kpi-headline.countries .kpi-popover {
+      left: auto;
+      right: 0;
+    }
+
+    .kpi-pop-note {
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: var(--text-secondary);
+      font-weight: 400;
+      margin: 0;
+    }
+
+    .kpi-pop-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-pop-row:last-child {
+      border-bottom: none;
+    }
+
+    .kpi-pop-key {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .kpi-pop-val {
+      color: var(--text-primary);
+      font-weight: 700;
+    }
+
+    .window-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      background: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      margin-top: -4px;
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+
+    .window-card {
+      appearance: none;
+      background: transparent;
+      border: none;
+      border-right: 1px solid var(--border-subtle);
+      border-top: 2px solid transparent;
+      padding: 10px 10px 9px;
+      text-align: center;
+      cursor: pointer;
+      color: inherit;
+      font-family: inherit;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .window-card:last-child {
+      border-right: none;
+    }
+
+    .window-card:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .window-card.active {
+      background: rgba(34, 211, 238, 0.1);
+      border-top-color: var(--accent-cyan);
+    }
+
+    .window-lbl {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    .window-card.active .window-lbl {
+      color: var(--accent-cyan);
+    }
+
+    .window-primary {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.3;
+    }
+
+    .window-secondary {
+      font-size: 0.73rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.35;
+    }
+
+    .section-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
     }
 
     .toolbar {
@@ -581,39 +776,94 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       font-weight: 500;
     }
 
+    .map-card {
+      position: relative;
+      isolation: isolate;
+      z-index: 1;
+      padding: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
     .map-box {
       position: relative;
       width: 100%;
       height: 500px;
-      border-radius: var(--radius-md);
+      border-radius: var(--radius-lg);
       overflow: hidden;
       background: #111520;
-      border: 1px solid var(--border-subtle);
     }
 
     .map-box.anim-map-box {
       height: 330px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
     }
 
-    .map-toolbar {
-      display: flex;
-      flex-wrap: wrap;
+    .map-options {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 650;
+    }
+
+    .map-options summary {
+      list-style: none;
+      cursor: pointer;
+      display: inline-flex;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 10px;
-      padding: 8px 12px;
-      background: var(--bg-page);
-      border: 1px solid var(--border-subtle);
+      gap: 6px;
+      padding: 6px 12px;
       border-radius: var(--radius-sm);
-      font-size: 0.8rem;
+      background: rgba(20, 22, 34, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-size: 0.78rem;
+      font-weight: 600;
+      user-select: none;
+    }
+
+    .map-options summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .map-options summary::after {
+      content: "\25BE";
+      font-size: 0.72rem;
       color: var(--text-secondary);
     }
 
+    .map-options[open] summary::after {
+      content: "\25B4";
+    }
+
+    .map-toolbar {
+      margin-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 14px;
+      background: rgba(20, 22, 34, 0.94);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      min-width: 210px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
     .map-toolbar label {
-      display: inline-flex;
+      display: flex;
       align-items: center;
-      gap: 5px;
+      justify-content: space-between;
+      gap: 8px;
       cursor: pointer;
+    }
+
+    .map-toolbar label.check-row {
+      justify-content: flex-start;
     }
 
     .map-toolbar input[type="range"] {
@@ -680,15 +930,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     @media (max-width: 1024px) {
-      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .kpi-primary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .window-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .grid-2 { grid-template-columns: 1fr; }
       .anim-top-grid { grid-template-columns: 1fr; }
       .anim-bottom-grid { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 680px) {
-      .hero-grid { grid-template-columns: 1fr; }
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .window-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
 </head>
@@ -697,55 +948,37 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     <header class="header">
       <div>
         <h1>__TITLE__</h1>
-        <div class="header-sub" id="meta-subtitle">Loading telemetry summary…</div>
+        <div class="header-sub" id="meta-subtitle">Loading...</div>
       </div>
       <div class="header-sub" id="meta-range"></div>
     </header>
 
     <div class="plotly-warning" id="plotly-warning">
-      Plotly.js could not be loaded from CDN (offline or blocked). KPI cards and Tab 2 (Growth Animation) still work fully offline.
+      Plotly.js unavailable offline. KPI cards and Growth Animation still work offline.
     </div>
-
-    <section class="hero-grid">
-      <div class="hero-card purple">
-        <div class="hero-value" id="hero-users">0</div>
-        <div class="hero-label">Users</div>
-        <div class="hero-sub" id="hero-users-sub"></div>
-      </div>
-      <div class="hero-card green">
-        <div class="hero-value" id="hero-pings">0</div>
-        <div class="hero-label">Pings (App Opens)</div>
-        <div class="hero-sub" id="hero-pings-sub"></div>
-      </div>
-      <div class="hero-card amber">
-        <div class="hero-value" id="hero-versions">0</div>
-        <div class="hero-label" id="hero-third-label">Countries</div>
-        <div class="hero-sub" id="hero-third-sub"></div>
-      </div>
-    </section>
 
     <section class="toolbar" aria-label="Dashboard filters">
       <div class="filter-group" id="era-group" style="display:none;">
         <span class="filter-label">Dataset</span>
-        <div class="segmented" id="era-toggle" role="group" aria-label="Dataset era filter">
+        <div class="segmented" id="era-toggle" role="group" aria-label="Dataset filter">
           <button class="seg-btn active" data-era="combined" type="button">All</button>
-          <button class="seg-btn" data-era="compare" type="button">Compare V1 &amp; V2</button>
-          <button class="seg-btn" data-era="v2" type="button">V2 Only</button>
-          <button class="seg-btn" data-era="v1" type="button">V1 Only</button>
+          <button class="seg-btn" data-era="v1" type="button">V1</button>
+          <button class="seg-btn" data-era="v2" type="button">V2</button>
+          <button class="seg-btn" data-era="compare" type="button">Compare</button>
         </div>
       </div>
 
       <div class="filter-group" id="ver-group">
-        <span class="filter-label">Build Source</span>
-        <div class="segmented" id="verification-toggle" role="group" aria-label="Verification filter">
+        <span class="filter-label">Source</span>
+        <div class="segmented" id="verification-toggle" role="group" aria-label="Source filter">
           <button class="seg-btn active" data-ver="all" type="button">
             All <span class="seg-badge" id="badge-all">0</span>
           </button>
           <button class="seg-btn" data-ver="verified" type="button">
-            Verified <span class="seg-badge" id="badge-verified">0</span>
+            Official <span class="seg-badge" id="badge-verified">0</span>
           </button>
           <button class="seg-btn" data-ver="unverified" type="button">
-            Unverified <span class="seg-badge" id="badge-unverified">0</span>
+            Local / Dev <span class="seg-badge" id="badge-unverified">0</span>
           </button>
         </div>
       </div>
@@ -762,124 +995,176 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     <!-- TAB 1: USER ANALYTICS -->
     <main id="tab-analytics" class="tab-panel active">
-      <section class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-val" id="stat-total-pings">0</div>
-          <div class="kpi-lbl">Total Pings</div>
-        </div>
-        <div class="kpi-card">
+      <section class="kpi-primary">
+        <button class="kpi-headline users" type="button" data-scroll-target="chart-cum-users">
           <div class="kpi-val" id="stat-unique-users">0</div>
-          <div class="kpi-lbl">Unique Users</div>
-        </div>
-        <div class="kpi-card">
+          <div class="kpi-lbl">Unique Users <span class="kpi-info-dot" aria-hidden="true">i</span></div>
+          <div class="kpi-popover" role="tooltip">
+            <p class="kpi-pop-note">Distinct users counted by random anonymous IDs in V2 (2026+) and anonymized IPs in V1 (2022 to 2026). Raw IPs are never stored.</p>
+          </div>
+        </button>
+        <button class="kpi-headline pings" type="button" data-scroll-target="chart-cum-pings">
+          <div class="kpi-val" id="stat-total-pings">0</div>
+          <div class="kpi-lbl">Total Sessions <span class="kpi-info-dot" aria-hidden="true">i</span></div>
+          <div class="kpi-popover" role="tooltip">
+            <p class="kpi-pop-note">Total FreeMoCap app launches (app_opened events) across all users. Other telemetry hooks are excluded from session counts.</p>
+          </div>
+        </button>
+        <button class="kpi-headline returning" type="button" data-scroll-target="chart-user-tiers">
           <div class="kpi-val" id="stat-repeat-rate">0%</div>
-          <div class="kpi-lbl">Came Back</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-val" id="stat-mean-per-user">0</div>
-          <div class="kpi-lbl">Mean Pings / User</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-val" id="stat-median-per-user">0</div>
-          <div class="kpi-lbl">Median Pings / User</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-val" id="stat-verified-pct">0%</div>
-          <div class="kpi-lbl">Verified Share</div>
-        </div>
+          <div class="kpi-lbl">Returning Users (2+) <span class="kpi-info-dot" aria-hidden="true">i</span></div>
+          <div class="kpi-popover" role="tooltip">
+            <p class="kpi-pop-note">Share of unique users who launched FreeMoCap at least twice.</p>
+          </div>
+        </button>
+        <button class="kpi-headline per-user" type="button" data-scroll-target="chart-return-scatter">
+          <div class="kpi-val"><span id="stat-mean-val">0</span><span class="kpi-sd-inline" id="stat-sd-inline">&plusmn; 0</span></div>
+          <div class="kpi-lbl">Sessions per User <span class="kpi-info-dot" aria-hidden="true">i</span></div>
+          <div class="kpi-popover" role="tooltip">
+            <div class="kpi-pop-row"><span class="kpi-pop-key">Mean</span><span class="kpi-pop-val" id="stat-pop-mean">0</span></div>
+            <div class="kpi-pop-row"><span class="kpi-pop-key">Standard Deviation</span><span class="kpi-pop-val" id="stat-sd-val">0</span></div>
+            <div class="kpi-pop-row"><span class="kpi-pop-key">Maximum</span><span class="kpi-pop-val" id="stat-max-val">0</span></div>
+          </div>
+        </button>
+        <button class="kpi-headline countries" type="button" data-scroll-target="chart-by-country">
+          <div class="kpi-val" id="stat-countries">0</div>
+          <div class="kpi-lbl">Countries <span class="kpi-info-dot" aria-hidden="true">i</span></div>
+          <div class="kpi-popover" role="tooltip">
+            <p class="kpi-pop-note">Distinct countries resolved via approximate IP geolocation at ingest. Raw IP addresses are discarded immediately.</p>
+          </div>
+        </button>
       </section>
 
       <div class="grid-1" id="geo-map-section">
-        <div class="chart-card">
-          <div class="map-header-row">
-            <div>
-              <h3 class="chart-title">Global User Map</h3>
-              <p class="chart-subtitle" id="map-subtitle">Approximate user locations (IP geolocated; raw IPs discarded)</p>
+        <div class="chart-card map-card">
+          <details class="map-options">
+            <summary>Map Options</summary>
+            <div class="map-toolbar">
+              <label class="check-row"><input id="map-show-heat" type="checkbox" checked /> Heatmap</label>
+              <label class="check-row"><input id="map-show-markers" type="checkbox" checked /> Markers</label>
+              <label class="check-row"><input id="map-scale-markers" type="checkbox" checked /> Scale by sessions</label>
+              <label class="check-row" id="map-v1-toggle-wrap" style="display:none;"><input id="map-show-v1" type="checkbox" checked /> <span style="color:#f59e0b;font-weight:700;">V1</span></label>
+              <label class="check-row" id="map-v2-toggle-wrap" style="display:none;"><input id="map-show-v2" type="checkbox" checked /> <span style="color:#22d3ee;font-weight:700;">V2</span></label>
+              <label>Colormap
+                <select id="map-colormap" class="anim-select">
+                  <option value="plasma" selected>Plasma</option>
+                  <option value="viridis">Viridis</option>
+                  <option value="inferno">Inferno</option>
+                  <option value="magma">Magma</option>
+                </select>
+              </label>
+              <label>Opacity <input id="map-heat-opacity" type="range" min="0.15" max="1" step="0.05" value="0.72" /></label>
+              <label>Basemap
+                <select id="map-basemap" class="anim-select">
+                  <option value="dark" selected>Dark Gray</option>
+                  <option value="light">Light Gray</option>
+                  <option value="street">Street Map</option>
+                  <option value="none">None</option>
+                </select>
+              </label>
             </div>
-          </div>
-          <div class="map-toolbar">
-            <label><input id="map-show-heat" type="checkbox" checked /> Heatmap</label>
-            <label><input id="map-show-markers" type="checkbox" checked /> Markers</label>
-            <label><input id="map-scale-markers" type="checkbox" checked /> Scale by pings</label>
-            <label id="map-v1-toggle-wrap" style="display:none;"><input id="map-show-v1" type="checkbox" checked /> <span style="color:#94a3b8;">V1 (legacy)</span></label>
-            <label id="map-v2-toggle-wrap" style="display:none;"><input id="map-show-v2" type="checkbox" checked /> <span style="color:#22d3ee;font-weight:700;">V2 (current)</span></label>
-            <label>Colormap
-              <select id="map-colormap" class="anim-select">
-                <option value="plasma" selected>Plasma</option>
-                <option value="viridis">Viridis</option>
-                <option value="inferno">Inferno</option>
-                <option value="magma">Magma</option>
-              </select>
-            </label>
-            <label>Opacity <input id="map-heat-opacity" type="range" min="0.15" max="1" step="0.05" value="0.72" /></label>
-            <label>Basemap
-              <select id="map-basemap" class="anim-select">
-                <option value="dark" selected>Dark Gray</option>
-                <option value="light">Light Gray</option>
-                <option value="street">Street Map</option>
-                <option value="none">None</option>
-              </select>
-            </label>
-          </div>
+          </details>
           <div id="world-map" class="map-box"></div>
         </div>
       </div>
 
-      <h2 class="section-heading">Growth &amp; Activity Over Time</h2>
+      <section class="window-strip" id="window-strip" role="group" aria-label="Filter map by time window">
+        <button class="window-card active" type="button" data-window="all">
+          <div class="window-lbl">All Time</div>
+          <div class="window-primary" id="win-all-active">0 active</div>
+          <div class="window-secondary" id="win-all-new">0 new</div>
+          <div class="window-secondary" id="win-all-pings">0 sessions</div>
+        </button>
+        <button class="window-card" type="button" data-window="1y">
+          <div class="window-lbl">Last Year</div>
+          <div class="window-primary" id="win-1y-active">0 active</div>
+          <div class="window-secondary" id="win-1y-new">0 new</div>
+          <div class="window-secondary" id="win-1y-pings">0 sessions</div>
+        </button>
+        <button class="window-card" type="button" data-window="6m">
+          <div class="window-lbl">Last 6 Months</div>
+          <div class="window-primary" id="win-6m-active">0 active</div>
+          <div class="window-secondary" id="win-6m-new">0 new</div>
+          <div class="window-secondary" id="win-6m-pings">0 sessions</div>
+        </button>
+        <button class="window-card" type="button" data-window="30d">
+          <div class="window-lbl">Last 30 Days</div>
+          <div class="window-primary" id="win-30d-active">0 active</div>
+          <div class="window-secondary" id="win-30d-new">0 new</div>
+          <div class="window-secondary" id="win-30d-pings">0 sessions</div>
+        </button>
+        <button class="window-card" type="button" data-window="7d">
+          <div class="window-lbl">Last 7 Days</div>
+          <div class="window-primary" id="win-7d-active">0 active</div>
+          <div class="window-secondary" id="win-7d-new">0 new</div>
+          <div class="window-secondary" id="win-7d-pings">0 sessions</div>
+        </button>
+        <button class="window-card" type="button" data-window="24h">
+          <div class="window-lbl">Last 24 Hours</div>
+          <div class="window-primary" id="win-24h-active">0 active</div>
+          <div class="window-secondary" id="win-24h-new">0 new</div>
+          <div class="window-secondary" id="win-24h-pings">0 sessions</div>
+        </button>
+      </section>
+
+      <h2 class="section-heading">
+        Growth &amp; Activity
+        <label class="section-toggle" id="growth-total-toggle-wrap" style="display:none;">
+          <input id="growth-show-total" type="checkbox" checked /> Overlay Total
+        </label>
+      </h2>
       <div class="grid-2">
         <div class="chart-card">
           <h3 class="chart-title">Total Users Over Time</h3>
-          <p class="chart-subtitle">Running total of unique anonymous user IDs</p>
           <div class="chart-plot" id="chart-cum-users"></div>
         </div>
         <div class="chart-card">
           <h3 class="chart-title">New Users Each Day</h3>
-          <p class="chart-subtitle">Dots = daily, bands = weekly (dark) and monthly (light) averages &plusmn; 1 SD</p>
           <div class="chart-plot" id="chart-new-users"></div>
         </div>
         <div class="chart-card">
           <h3 class="chart-title">Total Activity Over Time</h3>
-          <p class="chart-subtitle">Running total of all telemetry pings</p>
           <div class="chart-plot" id="chart-cum-pings"></div>
         </div>
         <div class="chart-card">
           <h3 class="chart-title">Daily Activity</h3>
-          <p class="chart-subtitle">Dots = daily, bands = weekly (dark) and monthly (light) averages &plusmn; 1 SD</p>
           <div class="chart-plot" id="chart-daily-pings"></div>
         </div>
       </div>
 
       <h2 class="section-heading">Retention &amp; Engagement</h2>
       <div class="grid-2">
-        <div class="chart-card">
-          <h3 class="chart-title">How Often Do Users Return?</h3>
-          <p class="chart-subtitle">Log-log distribution of pings per user, colored by engagement tier</p>
-          <div class="chart-plot" id="chart-return-scatter"></div>
-        </div>
-        <div class="chart-card">
-          <h3 class="chart-title">Types of Users</h3>
-          <p class="chart-subtitle">Users grouped by total check-in count</p>
+        <div class="chart-card compact">
+          <h3 class="chart-title">Users by Activity Tier</h3>
           <div class="chart-plot" id="chart-user-tiers"></div>
+        </div>
+        <div class="chart-card compact">
+          <h3 class="chart-title">User Lifespan</h3>
+          <p class="chart-subtitle" id="lifespan-subtitle"></p>
+          <div class="chart-plot" id="chart-lifespan"></div>
         </div>
       </div>
       <div class="grid-1">
         <div class="chart-card compact">
-          <h3 class="chart-title">User Lifespan</h3>
-          <p class="chart-subtitle" id="lifespan-subtitle">Elapsed time between first and most recent ping per user</p>
-          <div class="chart-plot" id="chart-lifespan"></div>
+          <div class="map-header-row">
+            <h3 class="chart-title">Return Frequency</h3>
+            <div class="segmented" id="return-scale-toggle" role="group" aria-label="Return frequency axis scale">
+              <button class="seg-btn active" data-scale="log" type="button">Log-Log</button>
+              <button class="seg-btn" data-scale="linear" type="button">Linear</button>
+            </div>
+          </div>
+          <div class="chart-plot" id="chart-return-scatter"></div>
         </div>
       </div>
 
       <h2 class="section-heading">Temporal Patterns</h2>
       <div class="grid-2">
         <div class="chart-card compact">
-          <h3 class="chart-title">What Time of Day?</h3>
-          <p class="chart-subtitle">Activity by hour (UTC)</p>
+          <h3 class="chart-title">Activity by Hour (UTC)</h3>
           <div class="chart-plot" id="chart-hourly"></div>
         </div>
         <div class="chart-card compact">
-          <h3 class="chart-title">Which Days Are Busiest?</h3>
-          <p class="chart-subtitle">Total activity by day of the week (UTC)</p>
+          <h3 class="chart-title">Activity by Day (UTC)</h3>
           <div class="chart-plot" id="chart-weekday"></div>
         </div>
       </div>
@@ -888,50 +1173,46 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="grid-1">
         <div class="chart-card">
           <h3 class="chart-title">Version Adoption Over Time</h3>
-          <p class="chart-subtitle">Daily pings stacked by app version (top versions + Other)</p>
           <div class="chart-plot" id="chart-version-time"></div>
         </div>
       </div>
-      <div class="grid-1">
+      <div class="grid-2">
         <div class="chart-card compact">
-          <h3 class="chart-title">Top App Versions</h3>
-          <p class="chart-subtitle">Unique users and pings per version</p>
-          <div class="chart-plot" id="chart-by-version"></div>
+          <h3 class="chart-title">Top App Versions (Users)</h3>
+          <div class="chart-plot" id="chart-by-version-users"></div>
+        </div>
+        <div class="chart-card compact">
+          <h3 class="chart-title">Top App Versions (Sessions)</h3>
+          <div class="chart-plot" id="chart-by-version-pings"></div>
         </div>
       </div>
 
-      <h2 class="section-heading">Platform &amp; Hardware Profile</h2>
+      <h2 class="section-heading">Platform &amp; Hardware</h2>
       <div class="grid-2">
         <div class="chart-card compact">
-          <h3 class="chart-title">Operating System Distribution</h3>
-          <p class="chart-subtitle">Unique users by OS family</p>
+          <h3 class="chart-title">Operating Systems</h3>
           <div class="chart-plot" id="chart-by-os"></div>
         </div>
         <div class="chart-card compact">
-          <h3 class="chart-title">Architecture &amp; Python Runtime</h3>
-          <p class="chart-subtitle">Unique users reporting CPU architecture and Python version</p>
+          <h3 class="chart-title">Architecture &amp; Python</h3>
           <div class="chart-plot" id="chart-arch-py"></div>
         </div>
         <div class="chart-card compact">
-          <h3 class="chart-title">System RAM Distribution</h3>
-          <p class="chart-subtitle" id="ram-subtitle">Deduplicated per unique user from latest app_opened specs</p>
+          <h3 class="chart-title">System RAM</h3>
+          <p class="chart-subtitle" id="ram-subtitle"></p>
           <div class="chart-plot" id="chart-ram"></div>
         </div>
         <div class="chart-card compact">
           <h3 class="chart-title">Physical CPU Cores</h3>
-          <p class="chart-subtitle">Deduplicated per unique user from latest app_opened specs</p>
           <div class="chart-plot" id="chart-cpu"></div>
         </div>
       </div>
 
-      <h2 class="section-heading">Countries &amp; Geographic Reach</h2>
+      <h2 class="section-heading">Countries</h2>
       <div class="grid-1">
         <div class="chart-card">
           <div class="map-header-row">
-            <div>
-              <h3 class="chart-title" id="country-chart-title">Where Are Our Users?</h3>
-              <p class="chart-subtitle" id="country-chart-subtitle">All countries by geolocated unique users</p>
-            </div>
+            <h3 class="chart-title" id="country-chart-title">Countries</h3>
             <div class="map-controls-inline">
               <input id="country-search" type="search" placeholder="Filter countries..." style="background:var(--bg-page);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:8px;padding:6px 11px;font-size:0.86rem;min-width:210px;" />
             </div>
@@ -949,14 +1230,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="anim-row">
           <button id="play-btn" class="play-btn" type="button"><svg viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg><span>Play</span></button>
           <input id="date-slider" class="date-slider" type="range" min="0" max="0" value="0" />
-          <span id="anim-date" class="anim-date">&mdash;</span>
+          <span id="anim-date" class="anim-date">--</span>
 
           <label class="anim-inline-label">
             Speed
             <select id="anim-speed" class="anim-select">
               <option value="1">1&times;</option>
-              <option value="2">2&times;</option>
-              <option value="5" selected>5&times;</option>
+              <option value="2" selected>2&times;</option>
+              <option value="5">5&times;</option>
               <option value="10">10&times;</option>
             </select>
           </label>
@@ -978,10 +1259,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         <div class="anim-stats-bar">
           <span><span class="anim-stat-val" id="anim-stat-users">0</span>users</span>
-          <span><span class="anim-stat-val green" id="anim-stat-pings">0</span>pings</span>
+          <span><span class="anim-stat-val green" id="anim-stat-pings">0</span>sessions</span>
           <span><span class="anim-stat-val amber" id="anim-stat-countries">0</span>countries</span>
           <span><span class="anim-stat-val amber" id="anim-stat-versions">0</span>active versions</span>
-          <span><span class="anim-stat-val" id="anim-stat-day-pings">0</span>pings on day</span>
+          <span><span class="anim-stat-val" id="anim-stat-day-pings">0</span>sessions on day</span>
         </div>
       </div>
 
@@ -1006,7 +1287,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           </div>
         </div>
         <div class="canvas-card">
-          <h3 class="chart-title">Daily Pings</h3>
+          <h3 class="chart-title">Daily Sessions</h3>
           <div class="canvas-wrap">
             <canvas id="canvas-spiral-pings"></canvas>
           </div>
@@ -1027,9 +1308,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   <script>
     (function () {
       const EXTERNAL_JSON_URL = __EXTERNAL_JSON_URL__;
+      const COLOR_V1 = "#f59e0b";
+      const COLOR_V2 = "#22d3ee";
+      const COLOR_TOTAL_USERS = "#c084fc";
+      const COLOR_TOTAL_PINGS = "#34d399";
+      const YEAR_SPIRAL_COLORS = ["#f59e0b", "#f43f5e", "#c084fc", "#22d3ee", "#34d399", "#fbbf24"];
       const VERSION_PALETTE = [
-        "#a78bfa", "#34d399", "#fbbf24", "#22d3ee",
-        "#f472b6", "#60a5fa", "#fb923c", "#c084fc", "#94a3b8"
+        "#f59e0b", "#22d3ee", "#34d399", "#f472b6",
+        "#a78bfa", "#fb923c", "#60a5fa", "#e879f9", "#94a3b8"
       ];
 
       let DATA = null;
@@ -1037,6 +1323,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       let currentVer = "all";
       let currentApp = "all";
       let currentTab = "analytics";
+      let currentReturnScale = "log";
+      let currentMapWindow = "all";
       let mergedMapCache = {};
 
       // Animation state
@@ -1282,10 +1570,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
             };
 
             if (isDual) {
-              drawPass("v1", "#0b0f19", "rgba(255,255,255,0.28)", 0.48);
-              drawPass("v2", "#22d3ee", "rgba(15,23,42,0.85)", 0.88);
+              drawPass("v1", COLOR_V1, "rgba(15,23,42,0.7)", 0.72);
+              drawPass("v2", COLOR_V2, "rgba(15,23,42,0.85)", 0.92);
             } else {
-              drawPass(null, "#0b0f19", "rgba(255,255,255,0.45)", 0.68);
+              drawPass(null, COLOR_V2, "rgba(15,23,42,0.8)", 0.82);
             }
             ctx.globalAlpha = 1;
           },
@@ -1309,7 +1597,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
             if (bestIdx >= 0) {
               const pt = this._pts[bestIdx];
               const place = [pt.city, pt.region, pt.country].filter(Boolean).join(", ");
-              worldHoverTip.textContent = `${pt.era.toUpperCase()} · ${place} · ${fmtInt(pt.count)} ping${pt.count === 1 ? "" : "s"}`;
+              worldHoverTip.textContent = `${pt.era.toUpperCase()} · ${place} · ${fmtInt(pt.count)} session${pt.count === 1 ? "" : "s"}`;
               worldHoverTip.style.left = `${mx + 12}px`;
               worldHoverTip.style.top = `${Math.max(8, my - 28)}px`;
               worldHoverTip.style.display = "block";
@@ -1505,72 +1793,118 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         document.getElementById("ver-group").style.opacity = isV1Only ? "0.45" : "1";
       }
 
+      function computeWindowsFallback(slice) {
+        const ts = (slice && slice.time_series) || [];
+        const st = (slice && slice.stats) || {};
+        const specs = [["24h", 1], ["7d", 7], ["30d", 30], ["6m", 180], ["1y", 365]];
+        const out = {};
+        if (!ts.length) {
+          for (const [k] of specs) out[k] = { pings: 0, new_users: 0, active_users: 0 };
+          out.all = { pings: st.total_pings || 0, new_users: st.unique_users || 0, active_users: st.unique_users || 0 };
+          return out;
+        }
+        const lastMs = Date.parse(ts[ts.length - 1].date + "T00:00:00Z");
+        for (const [k, days] of specs) {
+          const cutoff = new Date(lastMs - (days - 1) * 86400000).toISOString().slice(0, 10);
+          let pings = 0, new_users = 0, active_users = 0;
+          for (const row of ts) {
+            if (row.date >= cutoff) {
+              pings += row.daily_pings || 0;
+              new_users += row.new_users || 0;
+              active_users += row.daily_users || 0;
+            }
+          }
+          out[k] = { pings, new_users, active_users };
+        }
+        out.all = { pings: st.total_pings || 0, new_users: st.unique_users || 0, active_users: st.unique_users || 0 };
+        return out;
+      }
+
+      const WINDOW_DAYS = { "24h": 1, "7d": 7, "30d": 30, "6m": 180, "1y": 365 };
+
+      function getWindowCutoffDate(slice, winKey) {
+        if (!winKey || winKey === "all") return null;
+        const days = WINDOW_DAYS[winKey];
+        if (!days) return null;
+        const lastDate = (slice && slice.stats && slice.stats.last_date)
+          || (slice && slice.time_series && slice.time_series.length ? slice.time_series[slice.time_series.length - 1].date : null);
+        if (!lastDate) return null;
+        const lastMs = Date.parse(lastDate + "T00:00:00Z");
+        return new Date(lastMs - (days - 1) * 86400000).toISOString().slice(0, 10);
+      }
+
+      function renderWindowStrip(primary, v1, v2, isCompare) {
+        const keys = ["all", "1y", "6m", "30d", "7d", "24h"];
+        if (isCompare && v1 && v2) {
+          const w1 = v1.windows || computeWindowsFallback(v1);
+          const w2 = v2.windows || computeWindowsFallback(v2);
+          for (const k of keys) {
+            const a = w1[k] || { pings: 0, new_users: 0, active_users: 0 };
+            const b = w2[k] || { pings: 0, new_users: 0, active_users: 0 };
+            document.getElementById(`win-${k}-active`).textContent = `${fmtCompact(a.active_users)} | ${fmtCompact(b.active_users)} active`;
+            document.getElementById(`win-${k}-new`).textContent = `${fmtCompact(a.new_users)} | ${fmtCompact(b.new_users)} new`;
+            document.getElementById(`win-${k}-pings`).textContent = `${fmtCompact(a.pings)} | ${fmtCompact(b.pings)} sessions`;
+          }
+          return;
+        }
+        const w = (primary && primary.windows) || computeWindowsFallback(primary);
+        for (const k of keys) {
+          const item = w[k] || { pings: 0, new_users: 0, active_users: 0 };
+          document.getElementById(`win-${k}-active`).textContent = `${fmtInt(item.active_users)} active`;
+          document.getElementById(`win-${k}-new`).textContent = `${fmtInt(item.new_users)} new`;
+          document.getElementById(`win-${k}-pings`).textContent = `${fmtInt(item.pings)} sessions`;
+        }
+      }
+
       function renderAnalytics() {
         analyticsDirty = false;
         resetChartQueue();
         const isCompare = currentEra === "compare" && !!getV1Slice();
         const isCombined = currentEra === "combined" && !!getCombinedSlice();
-        const v1 = isCompare || currentEra === "v1" ? getV1Slice() : null;
-        const v2 = isCompare || currentEra === "v2" ? getV2Slice() : null;
-        const primary = isCombined ? getCombinedSlice() : (v2 || v1);
+        const v1 = (isCompare || isCombined || currentEra === "v1") ? getV1Slice() : null;
+        const v2 = (isCompare || isCombined || currentEra === "v2") ? getV2Slice() : null;
+        const primary = isCombined ? getCombinedSlice() : (currentEra === "v1" ? v1 : (v2 || v1));
         if (!primary) return;
 
-        document.querySelectorAll(".hero-card, .kpi-card").forEach(card => {
+        document.querySelectorAll(".kpi-headline, .kpi-card, .window-card").forEach(card => {
           if (isNearViewport(card)) triggerSwapAnim(card);
         });
 
         const hasBothEras = (isCompare || isCombined) && !!getV1Slice();
         document.getElementById("map-v1-toggle-wrap").style.display = hasBothEras ? "inline-flex" : "none";
         document.getElementById("map-v2-toggle-wrap").style.display = hasBothEras ? "inline-flex" : "none";
+        const growthTotalWrap = document.getElementById("growth-total-toggle-wrap");
+        if (growthTotalWrap) growthTotalWrap.style.display = isCombined && !!v1 && !!v2 ? "inline-flex" : "none";
+        const showTotalOverlay = isCombined && (!document.getElementById("growth-show-total") || document.getElementById("growth-show-total").checked);
 
         if (isCompare && v1 && v2) {
           const s1 = v1.stats, s2 = v2.stats;
-          document.getElementById("hero-users").textContent = `${fmtCompact(s1.unique_users)} / ${fmtCompact(s2.unique_users)}`;
-          document.getElementById("hero-users-sub").textContent = "V1 (IP-based) / V2 (UUID-based) — independent";
-          document.getElementById("hero-pings").textContent = `${fmtCompact(s1.total_pings)} / ${fmtCompact(s2.total_pings)}`;
-          document.getElementById("hero-pings-sub").textContent = "V1 pings / V2 app_opened pings";
-          document.getElementById("hero-versions").textContent = `${fmtInt(s1.countries)} / ${fmtInt(s2.countries)}`;
-          document.getElementById("hero-third-label").textContent = "Countries (V1 / V2)";
-          document.getElementById("hero-third-sub").textContent = "V1 (all time) / V2 (last 30d recovered)";
-
-          document.getElementById("stat-total-pings").textContent = `${fmtCompact(s1.total_pings)} | ${fmtCompact(s2.total_pings)}`;
           document.getElementById("stat-unique-users").textContent = `${fmtCompact(s1.unique_users)} | ${fmtCompact(s2.unique_users)}`;
+          document.getElementById("stat-total-pings").textContent = `${fmtCompact(s1.total_pings)} | ${fmtCompact(s2.total_pings)}`;
+          document.getElementById("stat-countries").textContent = `${fmtInt(s1.countries)} | ${fmtInt(s2.countries)}`;
           document.getElementById("stat-repeat-rate").textContent = `${s1.repeat_rate.toFixed(1)}% | ${s2.repeat_rate.toFixed(1)}%`;
-          document.getElementById("stat-mean-per-user").textContent = `${s1.mean_per_user.toFixed(2)} | ${s2.mean_per_user.toFixed(2)}`;
-          document.getElementById("stat-median-per-user").textContent = `${s1.median_per_user} | ${s2.median_per_user}`;
-          document.getElementById("stat-verified-pct").textContent = `${s2.verified_pct.toFixed(1)}%`;
-          document.getElementById("meta-range").textContent = `V1: ${s1.first_date} to ${s1.last_date} · V2: ${s2.first_date || "—"} to ${s2.last_date || "—"}`;
+          document.getElementById("stat-mean-val").textContent = `${s1.mean_per_user.toFixed(2)} | ${s2.mean_per_user.toFixed(2)}`;
+          document.getElementById("stat-sd-inline").textContent = "";
+          document.getElementById("stat-pop-mean").textContent = `${s1.mean_per_user.toFixed(2)} | ${s2.mean_per_user.toFixed(2)}`;
+          document.getElementById("stat-sd-val").textContent = `${(s1.sd_per_user || 0).toFixed(1)} | ${(s2.sd_per_user || 0).toFixed(1)}`;
+          document.getElementById("stat-max-val").textContent = `${fmtInt(s1.max_per_user || 0)} | ${fmtInt(s2.max_per_user || 0)}`;
+          document.getElementById("meta-range").textContent = `V1 ${s1.first_date} to ${s1.last_date} · V2 ${s2.first_date || "--"} to ${s2.last_date || "--"}`;
         } else {
           const st = primary.stats;
-          const overlapPct = ((st.v1_v2_overlap_rate || 0) * 100).toFixed(1);
-          document.getElementById("hero-users").textContent = isCombined ? `~${fmtCompact(st.unique_users)}` : fmtCompact(st.unique_users);
-          document.getElementById("hero-users-sub").textContent = isCombined
-            ? `Combined V1 + V2 (${overlapPct}% IP overlap adjusted)`
-            : (currentEra === "v1" ? "V1 unique IPs" : "V2 anonymous user IDs");
-          document.getElementById("hero-pings").textContent = fmtCompact(st.total_pings);
-          document.getElementById("hero-pings-sub").textContent = isCombined
-            ? "Total app opens (V1 + V2)"
-            : (currentEra === "v1" ? "V1 total pings" : "V2 app_opened pings");
-          if ((st.countries || 0) > 0) {
-            document.getElementById("hero-versions").textContent = fmtInt(st.countries);
-            document.getElementById("hero-third-label").textContent = "Countries";
-            document.getElementById("hero-third-sub").textContent = `${fmtInt(st.users_with_geo)} geolocated users`;
-          } else {
-            document.getElementById("hero-versions").textContent = fmtInt(st.version_count);
-            document.getElementById("hero-third-label").textContent = "App Versions";
-            document.getElementById("hero-third-sub").textContent = "";
-          }
-
+          document.getElementById("stat-unique-users").textContent = fmtInt(st.unique_users);
           document.getElementById("stat-total-pings").textContent = fmtInt(st.total_pings);
-          document.getElementById("stat-unique-users").textContent = isCombined ? `~${fmtInt(st.unique_users)}` : fmtInt(st.unique_users);
+          document.getElementById("stat-countries").textContent = fmtInt(st.countries || 0);
           document.getElementById("stat-repeat-rate").textContent = `${st.repeat_rate.toFixed(1)}%`;
-          document.getElementById("stat-mean-per-user").textContent = st.mean_per_user.toFixed(2);
-          document.getElementById("stat-median-per-user").textContent = String(st.median_per_user);
-          document.getElementById("stat-verified-pct").textContent = `${st.verified_pct.toFixed(1)}%`;
+          document.getElementById("stat-mean-val").textContent = st.mean_per_user.toFixed(2);
+          document.getElementById("stat-sd-inline").textContent = `± ${(st.sd_per_user || 0).toFixed(1)}`;
+          document.getElementById("stat-pop-mean").textContent = st.mean_per_user.toFixed(2);
+          document.getElementById("stat-sd-val").textContent = (st.sd_per_user || 0).toFixed(1);
+          document.getElementById("stat-max-val").textContent = fmtInt(st.max_per_user || 0);
           document.getElementById("meta-range").textContent = st.first_date
-            ? `${st.first_date} to ${st.last_date} (${fmtInt(st.active_days)} active days)`
-            : "No events in selected slice";
+            ? `${st.first_date} to ${st.last_date}`
+            : "No data";
         }
+        renderWindowStrip(primary, v1, v2, isCompare);
 
         enqueueOrRunChart("world-map", () => renderWorldMap(primary));
 
@@ -1580,43 +1914,64 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         // 1. Cumulative Users
         const cumUserTraces = [];
-        if (isCombined && tsCombined.length) {
-          cumUserTraces.push({
-            x: tsCombined.map(d => d.date), y: tsCombined.map(d => d.cumulative_users),
-            type: "scatter", mode: "lines", fill: "tozeroy",
-            line: { color: "#38bdf8", width: 2.8 }, fillcolor: "rgba(56, 189, 248, 0.16)",
-            name: "All Users (V1 + V2)"
-          });
+        if (isCombined && v1 && v2) {
+          if (ts1.length) {
+            cumUserTraces.push({
+              x: ts1.map(d => d.date), y: ts1.map(d => d.cumulative_users),
+              type: "scatter", mode: "lines", fill: "tozeroy",
+              line: { color: COLOR_V1, width: 2.2 }, fillcolor: "rgba(245, 158, 11, 0.14)",
+              name: "V1"
+            });
+          }
+          if (ts2.length) {
+            cumUserTraces.push({
+              x: ts2.map(d => d.date), y: ts2.map(d => d.cumulative_users),
+              type: "scatter", mode: "lines", fill: "tozeroy",
+              line: { color: COLOR_V2, width: 2.4 }, fillcolor: "rgba(34, 211, 238, 0.18)",
+              name: "V2"
+            });
+          }
+          if (showTotalOverlay && tsCombined.length) {
+            cumUserTraces.push({
+              x: tsCombined.map(d => d.date), y: tsCombined.map(d => d.cumulative_users),
+              type: "scatter", mode: "lines",
+              line: { color: COLOR_TOTAL_USERS, width: 2.8 },
+              name: "Total"
+            });
+          }
         } else {
           if (v1 && ts1.length) {
             cumUserTraces.push({
               x: ts1.map(d => d.date), y: ts1.map(d => d.cumulative_users),
               type: "scatter", mode: "lines", fill: "tozeroy",
-              line: { color: "#8b9cc0", width: 2.0 }, fillcolor: "rgba(139, 156, 192, 0.14)",
-              name: "V1 Users (legacy IP)"
+              line: { color: COLOR_V1, width: 2.4 }, fillcolor: "rgba(245, 158, 11, 0.15)",
+              name: "V1"
             });
           }
           if (v2 && ts2.length) {
             cumUserTraces.push({
               x: ts2.map(d => d.date), y: ts2.map(d => d.cumulative_users),
               type: "scatter", mode: "lines", fill: "tozeroy",
-              line: { color: "#22d3ee", width: 3.0 }, fillcolor: "rgba(34, 211, 238, 0.24)",
-              name: "V2 Users (SkellyPings)"
+              line: { color: COLOR_V2, width: 2.8 }, fillcolor: "rgba(34, 211, 238, 0.18)",
+              name: "V2"
             });
           }
         }
-        plotOrEmpty("chart-cum-users", cumUserTraces, { yaxis: { title: "Total Users", gridcolor: "rgba(255,255,255,0.06)" } }, cumUserTraces.length === 0);
+        plotOrEmpty("chart-cum-users", cumUserTraces, { yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" } }, cumUserTraces.length === 0);
 
-        // 2. New Users Each Day (V2 prioritized in foreground, V1 readable secondary)
+        // 2. New Users Each Day
         const newUserTraces = [];
-        if (isCompare && v1 && v2) {
+        if ((isCompare || isCombined) && v1 && v2) {
           if (ts1.length) newUserTraces.push(
-            { x: ts1.map(d => d.date), y: ts1.map(d => d.new_users), type: "scatter", mode: "markers", marker: { size: 2.5, color: "rgba(139,156,192,0.38)" }, name: "V1 Daily" },
-            { x: ts1.map(d => d.date), y: ts1.map(d => d.avg_30d_new_users), type: "scatter", mode: "lines", line: { color: "#8b9cc0", width: 2.0 }, name: "V1 30d Avg" }
+            { x: ts1.map(d => d.date), y: ts1.map(d => d.new_users), type: "scatter", mode: "markers", marker: { size: 3, color: "rgba(245,158,11,0.42)" }, name: "V1 Daily" },
+            { x: ts1.map(d => d.date), y: ts1.map(d => d.avg_30d_new_users), type: "scatter", mode: "lines", line: { color: COLOR_V1, width: 2.4 }, name: "V1 30d Avg" }
           );
           if (ts2.length) newUserTraces.push(
             { x: ts2.map(d => d.date), y: ts2.map(d => d.new_users), type: "scatter", mode: "markers", marker: { size: 3.5, color: "rgba(34,211,238,0.52)" }, name: "V2 Daily" },
-            { x: ts2.map(d => d.date), y: ts2.map(d => d.avg_30d_new_users), type: "scatter", mode: "lines", line: { color: "#22d3ee", width: 3.0 }, name: "V2 30d Avg" }
+            { x: ts2.map(d => d.date), y: ts2.map(d => d.avg_30d_new_users), type: "scatter", mode: "lines", line: { color: COLOR_V2, width: 2.8 }, name: "V2 30d Avg" }
+          );
+          if (showTotalOverlay && tsCombined.length) newUserTraces.push(
+            { x: tsCombined.map(d => d.date), y: tsCombined.map(d => d.avg_30d_new_users), type: "scatter", mode: "lines", line: { color: COLOR_TOTAL_USERS, width: 2.4, dash: "dot" }, name: "Total 30d Avg" }
           );
         } else {
           const ts = primary.time_series || [];
@@ -1624,53 +1979,74 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (ts.length) newUserTraces.push(...buildRollingTraces(
             dates, ts.map(d => d.new_users), ts.map(d => d.avg_7d_new_users), ts.map(d => d.sd_7d_new_users),
             ts.map(d => d.avg_30d_new_users), ts.map(d => d.sd_30d_new_users),
-            currentEra === "v1" ? "#8b9cc0" : "#38bdf8",
-            currentEra === "v1" ? "rgba(139,156,192,0.16)" : "rgba(56,189,248,0.15)",
-            currentEra === "v1" ? "rgba(139,156,192,0.08)" : "rgba(56,189,248,0.07)",
-            currentEra === "v1" ? "rgba(139,156,192,0.28)" : "rgba(125,211,252,0.26)"
+            currentEra === "v1" ? COLOR_V1 : COLOR_V2,
+            "rgba(251, 191, 36, 0.26)",
+            "rgba(167, 139, 250, 0.22)",
+            "rgba(226, 232, 240, 0.35)"
           ));
         }
         plotOrEmpty("chart-new-users", newUserTraces, { yaxis: { title: "New Users", rangemode: "tozero", gridcolor: "rgba(255,255,255,0.06)" } }, newUserTraces.length === 0);
 
         // 3. Cumulative Pings
         const cumPingTraces = [];
-        if (isCombined && tsCombined.length) {
-          cumPingTraces.push({
-            x: tsCombined.map(d => d.date), y: tsCombined.map(d => d.cumulative_pings),
-            type: "scatter", mode: "lines", fill: "tozeroy",
-            line: { color: "#10b981", width: 2.8 }, fillcolor: "rgba(16, 185, 129, 0.16)",
-            name: "All Pings (V1 + V2)"
-          });
+        if (isCombined && v1 && v2) {
+          if (ts1.length) {
+            cumPingTraces.push({
+              x: ts1.map(d => d.date), y: ts1.map(d => d.cumulative_pings),
+              type: "scatter", mode: "lines", fill: "tozeroy",
+              line: { color: COLOR_V1, width: 2.2 }, fillcolor: "rgba(245, 158, 11, 0.14)",
+              name: "V1"
+            });
+          }
+          if (ts2.length) {
+            cumPingTraces.push({
+              x: ts2.map(d => d.date), y: ts2.map(d => d.cumulative_pings),
+              type: "scatter", mode: "lines", fill: "tozeroy",
+              line: { color: COLOR_V2, width: 2.4 }, fillcolor: "rgba(34, 211, 238, 0.18)",
+              name: "V2"
+            });
+          }
+          if (showTotalOverlay && tsCombined.length) {
+            cumPingTraces.push({
+              x: tsCombined.map(d => d.date), y: tsCombined.map(d => d.cumulative_pings),
+              type: "scatter", mode: "lines",
+              line: { color: COLOR_TOTAL_PINGS, width: 2.8 },
+              name: "Total"
+            });
+          }
         } else {
           if (v1 && ts1.length) {
             cumPingTraces.push({
               x: ts1.map(d => d.date), y: ts1.map(d => d.cumulative_pings),
               type: "scatter", mode: "lines", fill: "tozeroy",
-              line: { color: "#8b9cc0", width: 2.0 }, fillcolor: "rgba(139, 156, 192, 0.14)",
-              name: "V1 Pings (legacy)"
+              line: { color: COLOR_V1, width: 2.4 }, fillcolor: "rgba(245, 158, 11, 0.15)",
+              name: "V1"
             });
           }
           if (v2 && ts2.length) {
             cumPingTraces.push({
               x: ts2.map(d => d.date), y: ts2.map(d => d.cumulative_pings),
               type: "scatter", mode: "lines", fill: "tozeroy",
-              line: { color: "#34d399", width: 3.0 }, fillcolor: "rgba(52, 211, 153, 0.24)",
-              name: "V2 Pings (app_opened)"
+              line: { color: COLOR_V2, width: 2.8 }, fillcolor: "rgba(34, 211, 238, 0.18)",
+              name: "V2"
             });
           }
         }
-        plotOrEmpty("chart-cum-pings", cumPingTraces, { yaxis: { title: "Total Pings", gridcolor: "rgba(255,255,255,0.06)" } }, cumPingTraces.length === 0);
+        plotOrEmpty("chart-cum-pings", cumPingTraces, { yaxis: { title: "Sessions", gridcolor: "rgba(255,255,255,0.06)" } }, cumPingTraces.length === 0);
 
-        // 4. Daily Activity (V2 prioritized in foreground, V1 readable secondary)
+        // 4. Daily Activity
         const dailyPingTraces = [];
-        if (isCompare && v1 && v2) {
+        if ((isCompare || isCombined) && v1 && v2) {
           if (ts1.length) dailyPingTraces.push(
-            { x: ts1.map(d => d.date), y: ts1.map(d => d.daily_pings), type: "scatter", mode: "markers", marker: { size: 2.5, color: "rgba(139,156,192,0.38)" }, name: "V1 Daily" },
-            { x: ts1.map(d => d.date), y: ts1.map(d => d.avg_30d_pings), type: "scatter", mode: "lines", line: { color: "#8b9cc0", width: 2.0 }, name: "V1 30d Avg" }
+            { x: ts1.map(d => d.date), y: ts1.map(d => d.daily_pings), type: "scatter", mode: "markers", marker: { size: 3, color: "rgba(245,158,11,0.42)" }, name: "V1 Daily" },
+            { x: ts1.map(d => d.date), y: ts1.map(d => d.avg_30d_pings), type: "scatter", mode: "lines", line: { color: COLOR_V1, width: 2.4 }, name: "V1 30d Avg" }
           );
           if (ts2.length) dailyPingTraces.push(
-            { x: ts2.map(d => d.date), y: ts2.map(d => d.daily_pings), type: "scatter", mode: "markers", marker: { size: 3.5, color: "rgba(52,211,153,0.52)" }, name: "V2 Daily" },
-            { x: ts2.map(d => d.date), y: ts2.map(d => d.avg_30d_pings), type: "scatter", mode: "lines", line: { color: "#34d399", width: 3.0 }, name: "V2 30d Avg" }
+            { x: ts2.map(d => d.date), y: ts2.map(d => d.daily_pings), type: "scatter", mode: "markers", marker: { size: 3.5, color: "rgba(34,211,238,0.52)" }, name: "V2 Daily" },
+            { x: ts2.map(d => d.date), y: ts2.map(d => d.avg_30d_pings), type: "scatter", mode: "lines", line: { color: COLOR_V2, width: 2.8 }, name: "V2 30d Avg" }
+          );
+          if (showTotalOverlay && tsCombined.length) dailyPingTraces.push(
+            { x: tsCombined.map(d => d.date), y: tsCombined.map(d => d.avg_30d_pings), type: "scatter", mode: "lines", line: { color: COLOR_TOTAL_PINGS, width: 2.4, dash: "dot" }, name: "Total 30d Avg" }
           );
         } else {
           const ts = primary.time_series || [];
@@ -1678,102 +2054,124 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (ts.length) dailyPingTraces.push(...buildRollingTraces(
             dates, ts.map(d => d.daily_pings), ts.map(d => d.avg_7d_pings), ts.map(d => d.sd_7d_pings),
             ts.map(d => d.avg_30d_pings), ts.map(d => d.sd_30d_pings),
-            currentEra === "v1" ? "#8b9cc0" : "#10b981",
-            currentEra === "v1" ? "rgba(139,156,192,0.16)" : "rgba(16,185,129,0.15)",
-            currentEra === "v1" ? "rgba(139,156,192,0.08)" : "rgba(16,185,129,0.07)",
-            currentEra === "v1" ? "rgba(139,156,192,0.28)" : "rgba(52,211,153,0.26)"
+            currentEra === "v1" ? COLOR_V1 : COLOR_TOTAL_PINGS,
+            "rgba(251, 191, 36, 0.26)",
+            "rgba(167, 139, 250, 0.22)",
+            "rgba(226, 232, 240, 0.35)"
           ));
         }
-        plotOrEmpty("chart-daily-pings", dailyPingTraces, { yaxis: { title: "Pings / Day", rangemode: "tozero", gridcolor: "rgba(255,255,255,0.06)" } }, dailyPingTraces.length === 0);
+        plotOrEmpty("chart-daily-pings", dailyPingTraces, { yaxis: { title: "Sessions / Day", rangemode: "tozero", gridcolor: "rgba(255,255,255,0.06)" } }, dailyPingTraces.length === 0);
 
-        // 5. Return frequency scatter (log-log — V2 bright foreground, V1 muted background)
-        const tierColor = p => p <= 3 ? "#10b981" : p <= 10 ? "#3b82f6" : p <= 50 ? "#f59e0b" : "#ef4444";
-        const scatterTraces = [];
-        if (isCompare && v1 && v2) {
-          const d1 = (v1.pings_distribution || []).filter(d => d.pings >= 2);
-          const d2 = (v2.pings_distribution || []).filter(d => d.pings >= 2);
-          if (d1.length) scatterTraces.push({
-            x: d1.map(d => d.pings), y: d1.map(d => d.users), type: "scatter", mode: "markers",
-            marker: { size: 6, color: "#64748b", opacity: 0.45 }, name: "V1 (legacy)",
-            hovertemplate: "V1: %{y} users checked in %{x}x<extra></extra>"
-          });
-          if (d2.length) scatterTraces.push({
-            x: d2.map(d => d.pings), y: d2.map(d => d.users), type: "scatter", mode: "markers",
-            marker: { size: 8.5, color: "#22d3ee", opacity: 0.95, line: { width: 1, color: "#0f172a" } }, name: "V2 (current)",
-            hovertemplate: "V2: %{y} users checked in %{x}x<extra></extra>"
-          });
-        } else {
-          const dist = (primary.pings_distribution || []).filter(d => d.pings >= 2);
-          if (dist.length) scatterTraces.push({
-            x: dist.map(d => d.pings), y: dist.map(d => d.users), type: "scatter", mode: "markers",
-            marker: { size: 9, color: dist.map(d => tierColor(d.pings)), opacity: 0.88, line: { width: 1, color: "#0f172a" } },
-            hovertemplate: "%{y} users checked in %{x} times<extra></extra>"
-          });
-        }
-        plotOrEmpty("chart-return-scatter", scatterTraces, {
-          xaxis: { title: "Times Checked In", type: "log", gridcolor: "rgba(255,255,255,0.06)" },
-          yaxis: { title: "Users", type: "log", gridcolor: "rgba(255,255,255,0.06)" }
-        }, scatterTraces.length === 0, "Need returning users (2+ pings) to plot return frequency.");
+        // 5. Return frequency scatter
+        renderReturnScatter(primary, v1, v2, isCompare);
 
-        // 6. User Tiers (V2 bright cyan, V1 muted slate)
+        // 6. User Tiers (2-line stacked labels + exact user counts & percentages)
+        const stackTierLabel = lbl => lbl.replace(" (", "<br>(");
         if (isCompare && v1 && v2) {
           plotOrEmpty("chart-user-tiers", [
-            { x: v1.user_tiers.map(t => t.label), y: v1.user_tiers.map(t => t.pct), type: "bar", name: "V1 (%)", marker: { color: "rgba(100,116,139,0.55)" } },
-            { x: v2.user_tiers.map(t => t.label), y: v2.user_tiers.map(t => t.pct), type: "bar", name: "V2 (%)", marker: { color: "#22d3ee" } }
-          ], { barmode: "group", yaxis: { title: "% of Users", gridcolor: "rgba(255,255,255,0.06)" } }, false);
+            {
+              x: v1.user_tiers.map(t => stackTierLabel(t.label)), y: v1.user_tiers.map(t => t.users),
+              text: v1.user_tiers.map(t => `${fmtCompact(t.users)} (${t.pct.toFixed(0)}%)`),
+              textposition: "outside", cliponaxis: false,
+              hovertemplate: "V1 %{x}: %{y:,} users<extra></extra>",
+              type: "bar", name: "V1", marker: { color: COLOR_V1 }
+            },
+            {
+              x: v2.user_tiers.map(t => stackTierLabel(t.label)), y: v2.user_tiers.map(t => t.users),
+              text: v2.user_tiers.map(t => `${fmtCompact(t.users)} (${t.pct.toFixed(0)}%)`),
+              textposition: "outside", cliponaxis: false,
+              hovertemplate: "V2 %{x}: %{y:,} users<extra></extra>",
+              type: "bar", name: "V2", marker: { color: COLOR_V2 }
+            }
+          ], { barmode: "group", margin: { l: 52, r: 20, t: 24, b: 56 }, xaxis: { automargin: true }, yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" } }, false);
         } else {
-          const tiers = primary.user_tiers || [];
+          const tiers = (primary.user_tiers || []).slice().reverse();
           const hasTiers = tiers.some(t => t.users > 0);
           plotOrEmpty("chart-user-tiers", [{
-            labels: tiers.map(t => t.label), values: tiers.map(t => t.users),
-            type: "pie", hole: 0.56, marker: { colors: tiers.map(t => t.color) },
-            textinfo: "percent", hovertemplate: "%{label}: %{value:,} users (%{percent})<extra></extra>"
-          }], { margin: { l: 10, r: 10, t: 10, b: 10 }, legend: { orientation: "v", x: 1.02, y: 0.5 } }, !hasTiers);
+            y: tiers.map(t => stackTierLabel(t.label)),
+            x: tiers.map(t => t.users),
+            text: tiers.map(t => `${fmtInt(t.users)} (${t.pct.toFixed(1)}%)`),
+            textposition: "outside",
+            cliponaxis: false,
+            type: "bar",
+            orientation: "h",
+            marker: { color: tiers.map(t => t.color) },
+            hovertemplate: "%{y}: %{x:,} users<extra></extra>"
+          }], {
+            margin: { l: 105, r: 96, t: 12, b: 40 },
+            xaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" },
+            yaxis: { dtick: 1, automargin: true }
+          }, !hasTiers);
         }
 
         // 7. Lifespan
-        const ls = primary.lifespan_stats || { histogram: [] };
-        document.getElementById("lifespan-subtitle").textContent =
-          `${isCompare ? "V2 " : ""}Multi-session users: ${fmtInt(ls.multi_session_users)} · Median: ${ls.median_days}d · Mean: ${ls.mean_days}d · Max: ${ls.max_days}d`;
-        plotOrEmpty("chart-lifespan", [{
-          x: ls.histogram.map(b => b.label),
-          y: ls.histogram.map(b => b.count),
-          type: "bar",
-          marker: { color: "#22d3ee" }
-        }], { yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" } }, primary.stats.unique_users === 0);
+        if (isCompare && v1 && v2) {
+          const ls1 = v1.lifespan_stats || { histogram: [] };
+          const ls2 = v2.lifespan_stats || { histogram: [] };
+          document.getElementById("lifespan-subtitle").textContent =
+            `V1 Mean ${ls1.mean_days}d · V2 Mean ${ls2.mean_days}d`;
+          const labels = (ls2.histogram.length ? ls2.histogram : ls1.histogram).map(b => b.label);
+          const m1 = new Map(ls1.histogram.map(b => [b.label, b.count]));
+          const m2 = new Map(ls2.histogram.map(b => [b.label, b.count]));
+          plotOrEmpty("chart-lifespan", [
+            { x: labels, y: labels.map(l => m1.get(l) || 0), type: "bar", name: "V1", marker: { color: COLOR_V1 } },
+            { x: labels, y: labels.map(l => m2.get(l) || 0), type: "bar", name: "V2", marker: { color: COLOR_V2 } }
+          ], {
+            barmode: "group",
+            margin: { l: 52, r: 20, t: 22, b: 74 },
+            xaxis: { automargin: true, tickangle: -30 },
+            yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" }
+          }, labels.length === 0);
+        } else {
+          const ls = primary.lifespan_stats || { histogram: [] };
+          document.getElementById("lifespan-subtitle").textContent =
+            `${fmtInt(ls.multi_session_users)} returning · Mean ${ls.mean_days}d · Max ${ls.max_days}d`;
+          plotOrEmpty("chart-lifespan", [{
+            x: ls.histogram.map(b => b.label),
+            y: ls.histogram.map(b => b.count),
+            text: ls.histogram.map(b => b.count ? fmtInt(b.count) : ""),
+            textposition: "outside",
+            cliponaxis: false,
+            type: "bar",
+            marker: { color: COLOR_V2 }
+          }], {
+            margin: { l: 52, r: 20, t: 24, b: 74 },
+            xaxis: { automargin: true, tickangle: -30 },
+            yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" }
+          }, primary.stats.unique_users === 0);
+        }
 
         // 8. Hourly UTC
         const hourlyTraces = [];
         if (isCombined) {
-          hourlyTraces.push({ x: primary.hourly_data.map(h => h.hour), y: primary.hourly_data.map(h => h.count), type: "bar", name: "Combined (V1 + V2)", marker: { color: "#22d3ee" } });
+          hourlyTraces.push({ x: primary.hourly_data.map(h => h.hour), y: primary.hourly_data.map(h => h.count), type: "bar", name: "All", marker: { color: COLOR_V2 } });
         } else {
-          if (v1) hourlyTraces.push({ x: v1.hourly_data.map(h => h.hour), y: v1.hourly_data.map(h => h.count), type: "bar", name: "V1", marker: { color: "rgba(100,116,139,0.55)" } });
-          if (v2) hourlyTraces.push({ x: v2.hourly_data.map(h => h.hour), y: v2.hourly_data.map(h => h.count), type: "bar", name: "V2", marker: { color: "#22d3ee" } });
+          if (v1) hourlyTraces.push({ x: v1.hourly_data.map(h => h.hour), y: v1.hourly_data.map(h => h.count), type: "bar", name: "V1", marker: { color: COLOR_V1 } });
+          if (v2) hourlyTraces.push({ x: v2.hourly_data.map(h => h.hour), y: v2.hourly_data.map(h => h.count), type: "bar", name: "V2", marker: { color: COLOR_V2 } });
         }
         plotOrEmpty("chart-hourly", hourlyTraces, {
           barmode: "group",
           xaxis: { title: "Hour (UTC)", dtick: 2, gridcolor: "rgba(255,255,255,0.06)" },
-          yaxis: { title: "Pings", gridcolor: "rgba(255,255,255,0.06)" }
+          yaxis: { title: "Sessions", gridcolor: "rgba(255,255,255,0.06)" }
         }, primary.stats.total_pings === 0 && (!v1 || v1.stats.total_pings === 0));
 
         // 9. Weekday
         const weekTraces = [];
         if (isCombined) {
-          weekTraces.push({ x: primary.weekday_data.map(w => w.day), y: primary.weekday_data.map(w => w.count), type: "bar", name: "Combined (V1 + V2)", marker: { color: "#34d399" } });
+          weekTraces.push({ x: primary.weekday_data.map(w => w.day), y: primary.weekday_data.map(w => w.count), type: "bar", name: "All", marker: { color: COLOR_TOTAL_PINGS } });
         } else {
-          if (v1) weekTraces.push({ x: v1.weekday_data.map(w => w.day), y: v1.weekday_data.map(w => w.count), type: "bar", name: "V1", marker: { color: "rgba(100,116,139,0.55)" } });
-          if (v2) weekTraces.push({ x: v2.weekday_data.map(w => w.day), y: v2.weekday_data.map(w => w.count), type: "bar", name: "V2", marker: { color: "#34d399" } });
+          if (v1) weekTraces.push({ x: v1.weekday_data.map(w => w.day), y: v1.weekday_data.map(w => w.count), type: "bar", name: "V1", marker: { color: COLOR_V1 } });
+          if (v2) weekTraces.push({ x: v2.weekday_data.map(w => w.day), y: v2.weekday_data.map(w => w.count), type: "bar", name: "V2", marker: { color: COLOR_V2 } });
         }
         plotOrEmpty("chart-weekday", weekTraces, {
           barmode: "group",
-          yaxis: { title: "Pings", gridcolor: "rgba(255,255,255,0.06)" }
+          yaxis: { title: "Sessions", gridcolor: "rgba(255,255,255,0.06)" }
         }, primary.stats.total_pings === 0 && (!v1 || v1.stats.total_pings === 0));
 
-        // 9b. Countries (all countries — grouped V1 vs V2 in compare mode!)
+        // 9b. Countries
         renderCountryChart();
 
         const slice = primary;
-        const st = slice.stats;
 
         // 10. Version Adoption Over Time
         const vts = slice.version_time_series || { dates: [], versions: [], series: {} };
@@ -1787,46 +2185,63 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           line: { width: 1, color: VERSION_PALETTE[idx % VERSION_PALETTE.length] }
         }));
         plotOrEmpty("chart-version-time", verTraces, {
-          yaxis: { title: "Daily Pings", gridcolor: "rgba(255,255,255,0.06)" }
+          yaxis: { title: "Daily Sessions", gridcolor: "rgba(255,255,255,0.06)" }
         }, vts.dates.length === 0);
 
-        // 11. Top Versions
-        const byVer = (slice.by_version || []).slice(0, 12).reverse();
-        plotOrEmpty("chart-by-version", [
-          {
-            y: byVer.map(v => v.version),
-            x: byVer.map(v => v.users),
-            type: "bar",
-            orientation: "h",
-            name: "Users",
-            marker: { color: "#a78bfa" }
-          },
-          {
-            y: byVer.map(v => v.version),
-            x: byVer.map(v => v.pings),
-            type: "bar",
-            orientation: "h",
-            name: "Pings",
-            marker: { color: "rgba(52, 211, 153, 0.72)" }
-          }
-        ], {
-          barmode: "group",
-          margin: { l: 110, r: 20, t: 12, b: 36 },
-          yaxis: { dtick: 1, automargin: true }
-        }, byVer.length === 0);
-
-        // 13. OS Distribution
-        const byOs = slice.by_os || [];
-        plotOrEmpty("chart-by-os", [{
-          labels: byOs.map(o => o.os),
-          values: byOs.map(o => o.users),
-          type: "pie",
-          hole: 0.5,
-          marker: { colors: ["#60a5fa", "#a78bfa", "#34d399", "#fbbf24", "#94a3b8"] },
-          hovertemplate: "%{label}: %{value:,} users (%{percent})<extra></extra>"
+        // 11. Top Versions (two side-by-side charts: Users & Sessions)
+        const byVerUsers = (slice.by_version || []).slice().sort((a, b) => b.users - a.users).slice(0, 12).reverse();
+        const byVerPings = (slice.by_version || []).slice().sort((a, b) => b.pings - a.pings).slice(0, 12).reverse();
+        plotOrEmpty("chart-by-version-users", [{
+          y: byVerUsers.map(v => v.version),
+          x: byVerUsers.map(v => v.users),
+          text: byVerUsers.map(v => fmtInt(v.users)),
+          textposition: "outside",
+          cliponaxis: false,
+          type: "bar",
+          orientation: "h",
+          marker: { color: "#a78bfa" },
+          hovertemplate: "%{y}: %{x:,} users<extra></extra>"
         }], {
-          margin: { l: 10, r: 10, t: 10, b: 10 },
-          legend: { orientation: "v", x: 1.02, y: 0.5 }
+          margin: { l: 115, r: 54, t: 12, b: 36 },
+          xaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" },
+          yaxis: { dtick: 1, automargin: true }
+        }, byVerUsers.length === 0);
+        plotOrEmpty("chart-by-version-pings", [{
+          y: byVerPings.map(v => v.version),
+          x: byVerPings.map(v => v.pings),
+          text: byVerPings.map(v => fmtInt(v.pings)),
+          textposition: "outside",
+          cliponaxis: false,
+          type: "bar",
+          orientation: "h",
+          marker: { color: COLOR_TOTAL_PINGS },
+          hovertemplate: "%{y}: %{x:,} sessions<extra></extra>"
+        }], {
+          margin: { l: 115, r: 54, t: 12, b: 36 },
+          xaxis: { title: "Sessions", gridcolor: "rgba(255,255,255,0.06)" },
+          yaxis: { dtick: 1, automargin: true }
+        }, byVerPings.length === 0);
+
+        // 13. OS Distribution (direct labels on bars, no legend)
+        const byOs = (slice.by_os || []).slice().reverse();
+        const osTotal = byOs.reduce((acc, o) => acc + (o.users || 0), 0) || 1;
+        const osColorMap = { Windows: "#22d3ee", macOS: "#f59e0b", Linux: "#34d399", Unknown: "#94a3b8" };
+        plotOrEmpty("chart-by-os", [{
+          y: byOs.map(o => o.os),
+          x: byOs.map(o => o.users),
+          text: byOs.map(o => `${o.os} · ${fmtInt(o.users)} (${((o.users / osTotal) * 100).toFixed(1)}%)`),
+          textposition: "auto",
+          insidetextanchor: "middle",
+          cliponaxis: false,
+          type: "bar",
+          orientation: "h",
+          marker: { color: byOs.map(o => osColorMap[o.os] || "#c084fc") },
+          hovertemplate: "%{y}: %{x:,} users<extra></extra>"
+        }], {
+          showlegend: false,
+          margin: { l: 16, r: 96, t: 12, b: 36 },
+          xaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" },
+          yaxis: { showticklabels: false }
         }, byOs.length === 0);
 
         // 14. Arch & Python
@@ -1841,7 +2256,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           ...byPy.map(p => p.users)
         ].reverse();
         const combinedColors = [
-          ...byArch.map(() => "#22d3ee"),
+          ...byArch.map(() => COLOR_V2),
           ...byPy.map(() => "#c084fc")
         ].reverse();
         plotOrEmpty("chart-arch-py", [{
@@ -1854,21 +2269,22 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           margin: { l: 120, r: 20, t: 12, b: 36 },
           xaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" },
           yaxis: { dtick: 1, automargin: true }
-        }, combinedLabels.length === 0, "No architecture or Python version specs reported in this slice.");
+        }, combinedLabels.length === 0, "No architecture or Python data.");
 
         // 15. Hardware RAM
         const hw = slice.hardware || { users_with_specs: 0, ram_buckets: [], cpu_physical: [] };
-        document.getElementById("ram-subtitle").textContent =
-          `Deduplicated per user (${fmtInt(hw.users_with_specs)} users reported hardware specs)`;
+        document.getElementById("ram-subtitle").textContent = hw.users_with_specs
+          ? `${fmtInt(hw.users_with_specs)} users`
+          : "";
         const hasRam = (hw.ram_buckets || []).some(b => b.users > 0);
         plotOrEmpty("chart-ram", [{
           x: hw.ram_buckets.map(b => b.label),
           y: hw.ram_buckets.map(b => b.users),
           type: "bar",
-          marker: { color: "#34d399" }
+          marker: { color: COLOR_TOTAL_PINGS }
         }], {
           yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" }
-        }, !hasRam, "No RAM specs reported in this slice.");
+        }, !hasRam, "No RAM data.");
 
         // 16. Hardware CPU Physical
         const cpuP = hw.cpu_physical || [];
@@ -1876,14 +2292,45 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           x: cpuP.map(c => `${c.cores} cores`),
           y: cpuP.map(c => c.users),
           type: "bar",
-          marker: { color: "#fb923c" }
+          marker: { color: COLOR_V1 }
         }], {
           margin: { l: 52, r: 20, t: 12, b: 68 },
           xaxis: { automargin: true, gridcolor: "rgba(255,255,255,0.06)" },
           yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" }
-        }, cpuP.length === 0, "No CPU core specs reported in this slice.");
+        }, cpuP.length === 0, "No CPU core data.");
 
         flushChartQueue();
+      }
+
+      function renderReturnScatter(primary, v1, v2, isCompare) {
+        const tierColor = p => p <= 3 ? "#10b981" : p <= 10 ? "#3b82f6" : p <= 50 ? "#f59e0b" : "#ef4444";
+        const scatterTraces = [];
+        if (isCompare && v1 && v2) {
+          const d1 = (v1.pings_distribution || []).filter(d => d.pings >= 2);
+          const d2 = (v2.pings_distribution || []).filter(d => d.pings >= 2);
+          if (d1.length) scatterTraces.push({
+            x: d1.map(d => d.pings), y: d1.map(d => d.users), type: "scatter", mode: "markers",
+            marker: { size: 7, color: COLOR_V1, opacity: 0.72 }, name: "V1",
+            hovertemplate: "V1: %{y:,} users (%{x}x)<extra></extra>"
+          });
+          if (d2.length) scatterTraces.push({
+            x: d2.map(d => d.pings), y: d2.map(d => d.users), type: "scatter", mode: "markers",
+            marker: { size: 8.5, color: COLOR_V2, opacity: 0.95, line: { width: 1, color: "#0f172a" } }, name: "V2",
+            hovertemplate: "V2: %{y:,} users (%{x}x)<extra></extra>"
+          });
+        } else if (primary) {
+          const dist = (primary.pings_distribution || []).filter(d => d.pings >= 2);
+          if (dist.length) scatterTraces.push({
+            x: dist.map(d => d.pings), y: dist.map(d => d.users), type: "scatter", mode: "markers",
+            marker: { size: 9, color: dist.map(d => tierColor(d.pings)), opacity: 0.88, line: { width: 1, color: "#0f172a" } },
+            hovertemplate: "%{y:,} users (%{x}x)<extra></extra>"
+          });
+        }
+        const axisType = currentReturnScale === "linear" ? "linear" : "log";
+        plotOrEmpty("chart-return-scatter", scatterTraces, {
+          xaxis: { title: "Sessions per User", type: axisType, gridcolor: "rgba(255,255,255,0.06)" },
+          yaxis: { title: "Users", type: axisType, gridcolor: "rgba(255,255,255,0.06)" }
+        }, scatterTraces.length === 0, "No returning users.");
       }
 
       function buildRollingTraces(dates, daily, avg7, sd7, avg30, sd30, lineColor, band7Color, band30Color, dotColor) {
@@ -1900,7 +2347,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           {
             x: dates, y: lo30, type: "scatter", mode: "lines",
             fill: "tonexty", fillcolor: band30Color, line: { width: 0 },
-            name: "Monthly ±SD", hoverinfo: "skip"
+            name: "30d ±1 SD", hoverinfo: "skip"
           },
           {
             x: dates, y: up7, type: "scatter", mode: "lines",
@@ -1909,22 +2356,22 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           {
             x: dates, y: lo7, type: "scatter", mode: "lines",
             fill: "tonexty", fillcolor: band7Color, line: { width: 0 },
-            name: "Weekly ±SD", hoverinfo: "skip"
+            name: "7d ±1 SD", hoverinfo: "skip"
           },
           {
             x: dates, y: daily, type: "scatter", mode: "markers",
-            marker: { size: 2.5, color: dotColor || "rgba(148,163,184,0.26)" },
+            marker: { size: 2.5, color: dotColor || "rgba(226,232,240,0.35)" },
             name: "Daily"
           },
           {
             x: dates, y: avg7, type: "scatter", mode: "lines",
-            line: { color: "rgba(241,245,249,0.55)", width: 1.3, dash: "dot" },
-            name: "7-Day Avg"
+            line: { color: "#fbbf24", width: 1.8, dash: "dot" },
+            name: "7d Avg"
           },
           {
             x: dates, y: avg30, type: "scatter", mode: "lines",
             line: { color: lineColor, width: 2.8 },
-            name: "30-Day Avg"
+            name: "30d Avg"
           }
         ];
       }
@@ -1942,10 +2389,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           const ordered = filtered.slice().reverse();
 
           document.getElementById("country-chart-title").textContent =
-            `Where Are Our Users? (${fmtInt(v1Map.size)} V1 / ${fmtInt(v2Map.size)} V2 countries)`;
-          document.getElementById("country-chart-subtitle").textContent = query
-            ? `Showing ${fmtInt(filtered.length)} matching of ${fmtInt(allNames.length)} countries (V1 and V2 shown independently)`
-            : `All ${fmtInt(allNames.length)} countries — V1 (IP-based) and V2 (UUID-based) shown side by side`;
+            `Countries (${fmtInt(v1Map.size)} V1 | ${fmtInt(v2Map.size)} V2)`;
 
           const countryHeight = Math.max(280, ordered.length * 28 + 80);
           const countryEl = document.getElementById("chart-by-country");
@@ -1955,21 +2399,21 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
               y: ordered, x: ordered.map(n => v1Map.get(n) || 0),
               text: ordered.map(n => v1Map.get(n) ? fmtInt(v1Map.get(n)) : ""),
               textposition: "outside", cliponaxis: false,
-              type: "bar", orientation: "h", name: "V1 (legacy)", marker: { color: "rgba(100,116,139,0.55)" }
+              type: "bar", orientation: "h", name: "V1", marker: { color: COLOR_V1 }
             },
             {
               y: ordered, x: ordered.map(n => v2Map.get(n) || 0),
               text: ordered.map(n => v2Map.get(n) ? fmtInt(v2Map.get(n)) : ""),
               textposition: "outside", cliponaxis: false,
-              type: "bar", orientation: "h", name: "V2 (current)", marker: { color: "#22d3ee" }
+              type: "bar", orientation: "h", name: "V2", marker: { color: COLOR_V2 }
             }
           ], {
             barmode: "group",
             height: countryHeight,
             margin: { l: 185, r: 56, t: 16, b: 40 },
-            xaxis: { title: "Geolocated Users", gridcolor: "rgba(255,255,255,0.06)" },
+            xaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" },
             yaxis: { dtick: 1, automargin: true, gridcolor: "rgba(255,255,255,0.04)" }
-          }, ordered.length === 0, query ? `No countries matching "${query}".` : "No geographic data available.");
+          }, ordered.length === 0, query ? `No countries matching "${query}".` : "No geographic data.");
           return;
         }
 
@@ -1983,10 +2427,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const byCountry = filtered.slice().reverse();
 
         document.getElementById("country-chart-title").textContent =
-          `Where Are Our Users? (${fmtInt(st.countries || 0)} countries)`;
-        document.getElementById("country-chart-subtitle").textContent = query
-          ? `Showing ${fmtInt(filtered.length)} matching of ${fmtInt(allCountries.length)} countries`
-          : `All ${fmtInt(allCountries.length)} countries by geolocated unique users`;
+          `Countries (${fmtInt(st.countries || 0)})`;
 
         const countryHeight = Math.max(260, byCountry.length * 24 + 70);
         const countryEl = document.getElementById("chart-by-country");
@@ -1999,14 +2440,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           cliponaxis: false,
           type: "bar",
           orientation: "h",
-          marker: { color: currentEra === "v1" ? "#fbbf24" : "#a78bfa" },
+          marker: { color: currentEra === "v1" ? COLOR_V1 : COLOR_V2 },
           hovertemplate: "%{y}: %{x:,} users<extra></extra>"
         }], {
           height: countryHeight,
           margin: { l: 185, r: 56, t: 12, b: 40 },
-          xaxis: { title: "Geolocated Users", gridcolor: "rgba(255,255,255,0.06)" },
+          xaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" },
           yaxis: { dtick: 1, automargin: true, gridcolor: "rgba(255,255,255,0.04)" }
-        }, byCountry.length === 0, query ? `No countries matching "${query}".` : "No geographic data available in this slice yet.");
+        }, byCountry.length === 0, query ? `No countries matching "${query}".` : "No geographic data.");
       }
 
       function setBasemap(map, currentLayer, style) {
@@ -2042,27 +2483,21 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const isCompare = (currentEra === "compare" || currentEra === "combined") && !!getV1Slice();
         const showV1 = !isCompare || document.getElementById("map-show-v1").checked;
         const showV2 = !isCompare || document.getElementById("map-show-v2").checked;
-        const pts = allPts.filter(p => (p.era === "v1" ? showV1 : showV2));
+        const cutoff = getWindowCutoffDate(slice, currentMapWindow);
+        const pts = allPts.filter(p => {
+          if (p.era === "v1" ? !showV1 : !showV2) return false;
+          if (cutoff) {
+            const seenDate = p.last_date || p.first_date || "";
+            if (seenDate < cutoff) return false;
+          }
+          return true;
+        });
 
-        const sub = document.getElementById("map-subtitle");
-        if (!window.L) {
-          sub.textContent = "Leaflet unavailable offline — open with internet access to render map tiles.";
-          return;
-        }
+        if (!window.L) return;
         if (pts.length === 0) {
-          sub.textContent = "No geolocated users visible for this filter.";
-          if (worldMarkerLayer && worldMap) { worldMap.removeLayer(worldMarkerLayer); worldMarkerLayer = null; }
+          if (worldMarkerLayer) worldMarkerLayer.setData([], { visible: false });
           if (worldHeatLayer) worldHeatLayer.setData([], { visible: false });
           return;
-        }
-
-        if (isCompare) {
-          const n1 = pts.filter(p => p.era === "v1").length;
-          const n2 = pts.filter(p => p.era === "v2").length;
-          sub.textContent = `Showing ${fmtInt(n2)} V2 points (bright cyan, foreground) & ${fmtInt(n1)} V1 points (muted slate, legacy)`;
-        } else {
-          const st = slice.stats || {};
-          sub.textContent = `${fmtInt(pts.length)} of ${fmtInt(st.unique_users)} users geolocated across ${fmtInt(st.countries)} countries (approximate IP geolocation; raw IPs discarded)`;
         }
 
         if (!worldMap) {
@@ -2089,7 +2524,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const colormap = document.getElementById("map-colormap").value || "plasma";
         const heatOpacity = Number(document.getElementById("map-heat-opacity").value || 0.72);
 
-        const heatKey = `${isCompare ? "dual" : currentEra}:${currentVer}:${currentApp}:${showV1}:${showV2}:${colormap}:${showHeat}`;
+        const heatKey = `${isCompare ? "dual" : currentEra}:${currentVer}:${currentApp}:${currentMapWindow}:${showV1}:${showV2}:${colormap}:${showHeat}`;
         if (worldHeatLayer) {
           worldHeatLayer.setData(pts, { visible: showHeat, colormap, opacity: heatOpacity, key: heatKey });
         }
@@ -2106,7 +2541,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       function lerpColorRgb(t) {
         const stops = [
           [251, 191, 36],
-          [167, 139, 250],
+          [249, 115, 22],
+          [236, 72, 153],
           [34, 211, 238]
         ];
         const clamped = Math.max(0, Math.min(1, t));
@@ -2189,7 +2625,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
                 const key = m.batchKey;
                 let arr = batches.get(key);
                 if (!arr) {
-                  arr = { color: m.color, r: isCompare ? (m.era === "v2" ? 2.2 : 1.7) : restingR, alpha: isCompare ? (m.era === "v2" ? 0.72 : 0.40) : 0.50, coords: [] };
+                  arr = { color: m.color, r: isCompare ? (m.era === "v2" ? 2.4 : 1.9) : restingR, alpha: isCompare ? (m.era === "v2" ? 0.92 : 0.72) : 0.80, coords: [] };
                   batches.set(key, arr);
                 }
                 arr.coords.push(x, y);
@@ -2254,7 +2690,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           let rgb;
           let batchKey;
           if (isCompare) {
-            rgb = pt.era === "v2" ? [34, 211, 238] : [139, 156, 192];
+            rgb = pt.era === "v2" ? [34, 211, 238] : [245, 158, 11];
             batchKey = pt.era === "v2" ? "1_v2" : "0_v1";
           } else {
             // Quantize into 24 color buckets for fast batched Canvas draws.
@@ -2384,8 +2820,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         const dt = (now - animLastTick) / 1000;
         animLastTick = now;
-        const speed = Number(document.getElementById("anim-speed").value || 5);
-        const daysPerSec = speed * 4;
+        const speed = Number(document.getElementById("anim-speed").value || 2);
+        const daysPerSec = speed * 40;
         animAccum += dt * daysPerSec;
 
         if (animAccum >= 1) {
@@ -2530,17 +2966,20 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           drawCompareDualSpirals("canvas-spiral-pings", v1Ts, v2Ts, cur.date, "daily_pings", smoothWin);
           drawCompareCumulativeCanvas(ts, v1Ts, v2Ts, idx);
         } else {
-          document.getElementById("anim-stat-users").textContent = isCombined
-            ? `~${fmtCompact(cur.cumulative_users)}`
-            : fmtCompact(cur.cumulative_users);
+          document.getElementById("anim-stat-users").textContent = fmtCompact(cur.cumulative_users);
           document.getElementById("anim-stat-pings").textContent = fmtCompact(cur.cumulative_pings);
           document.getElementById("anim-stat-day-pings").textContent = fmtInt(cur.daily_pings);
 
-          renderAnimatedMap(slice, cur.date, ts[0].date, ts[ts.length - 1].date, false);
+          const hasDualMap = isCombined && !!getV1Slice() && !!getV2Slice();
+          renderAnimatedMap(slice, cur.date, ts[0].date, ts[ts.length - 1].date, hasDualMap);
           drawVersionWave(vts, idx, smoothWin);
           drawDualSpirals("canvas-spiral-users", ts, idx, smoothSeries(ts.map(d => d.new_users), smoothWin), "New Users");
-          drawDualSpirals("canvas-spiral-pings", ts, idx, smoothSeries(ts.map(d => d.daily_pings), smoothWin), "Daily Pings");
-          drawCumulativeCanvas(ts, idx);
+          drawDualSpirals("canvas-spiral-pings", ts, idx, smoothSeries(ts.map(d => d.daily_pings), smoothWin), "Daily Sessions");
+          if (hasDualMap) {
+            drawCombinedCumulativeCanvas(ts, getV1Slice().time_series || [], getV2Slice().time_series || [], idx);
+          } else {
+            drawCumulativeCanvas(ts, idx);
+          }
         }
       }
 
@@ -2654,7 +3093,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       function drawSpiralClock(ctx, cx, cy, maxR, ts, idx, values, maxVal, mode) {
         // Concentric rings
-        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.strokeStyle = "rgba(255,255,255,0.12)";
         ctx.lineWidth = 1;
         for (let r = 1; r <= 3; r++) {
           ctx.beginPath();
@@ -2666,7 +3105,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const labels = mode === "yearly"
           ? ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
           : ["1", "6", "11", "16", "21", "26"];
-        ctx.fillStyle = "#64748b";
+        ctx.fillStyle = "#94a3b8";
         ctx.font = "10px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -2677,12 +3116,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           ctx.fillText(labels[i], lx, ly);
         }
 
-        // Spiral polyline colored from amber -> purple -> cyan over time
-        const totalN = Math.max(1, ts.length - 1);
+        // Color each calendar year distinctly so overlapping loops stay readable.
+        const firstYear = Number(ts[0].date.slice(0, 4)) || 2022;
         let prevX = null;
         let prevY = null;
         for (let i = 0; i <= idx; i++) {
           const parts = ts[i].date.split("-").map(Number);
+          const yrIdx = Math.max(0, parts[0] - firstYear);
           const month = parts[1] - 1;
           const day = parts[2] - 1;
           const frac = mode === "yearly"
@@ -2694,8 +3134,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           const y = cy + Math.sin(angle) * r;
 
           if (prevX !== null) {
-            ctx.strokeStyle = lerpColor(i / totalN);
-            ctx.lineWidth = 2;
+            ctx.strokeStyle = YEAR_SPIRAL_COLORS[yrIdx % YEAR_SPIRAL_COLORS.length];
+            ctx.lineWidth = 2.1;
             ctx.beginPath();
             ctx.moveTo(prevX, prevY);
             ctx.lineTo(x, y);
@@ -2706,7 +3146,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
 
         if (prevX !== null) {
-          ctx.fillStyle = "#fbbf24";
+          ctx.fillStyle = "#ffffff";
           ctx.beginPath();
           ctx.arc(prevX, prevY, 4.5, 0, Math.PI * 2);
           ctx.fill();
@@ -2733,8 +3173,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         for (const [cx, mode] of [[halfW * 0.5, "yearly"], [halfW * 1.5, "monthly"]]) {
           drawSpiralAxes(ctx, cx, cy, radius, mode);
-          if (i1 >= 0) drawSpiralSeries(ctx, cx, cy, radius, v1Ts, i1, vals1, maxVal, mode, "#8b9cc0", 1.5);
-          if (i2 >= 0) drawSpiralSeries(ctx, cx, cy, radius, v2Ts, i2, vals2, maxVal, mode, field === "new_users" ? "#22d3ee" : "#34d399", 2.4);
+          if (i1 >= 0) drawSpiralSeries(ctx, cx, cy, radius, v1Ts, i1, vals1, maxVal, mode, COLOR_V1, 2.0);
+          if (i2 >= 0) drawSpiralSeries(ctx, cx, cy, radius, v2Ts, i2, vals2, maxVal, mode, COLOR_V2, 2.6);
         }
 
         ctx.fillStyle = "#cbd5e1";
@@ -2798,11 +3238,20 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (!prep) return;
         const { ctx, w, h } = prep;
         const halfH = h / 2;
-        drawCompareMiniArea(ctx, 0, 0, w, halfH - 4, allTs, v1Ts, v2Ts, idx, "cumulative_users", "Users (V1 / V2)", "#8b9cc0", "#22d3ee");
-        drawCompareMiniArea(ctx, 0, halfH + 4, w, halfH - 4, allTs, v1Ts, v2Ts, idx, "cumulative_pings", "Pings (V1 / V2)", "#8b9cc0", "#34d399");
+        drawCompareMiniArea(ctx, 0, 0, w, halfH - 4, allTs, v1Ts, v2Ts, idx, "cumulative_users", "Users (V1 / V2)", COLOR_V1, COLOR_V2, null);
+        drawCompareMiniArea(ctx, 0, halfH + 4, w, halfH - 4, allTs, v1Ts, v2Ts, idx, "cumulative_pings", "Sessions (V1 / V2)", COLOR_V1, COLOR_V2, null);
       }
 
-      function drawCompareMiniArea(ctx, ox, oy, w, h, allTs, v1Ts, v2Ts, idx, key, title, v1Color, v2Color) {
+      function drawCombinedCumulativeCanvas(allTs, v1Ts, v2Ts, idx) {
+        const prep = prepareCanvas("canvas-cumulative");
+        if (!prep) return;
+        const { ctx, w, h } = prep;
+        const halfH = h / 2;
+        drawCompareMiniArea(ctx, 0, 0, w, halfH - 4, allTs, v1Ts, v2Ts, idx, "cumulative_users", "Users", COLOR_V1, COLOR_V2, COLOR_TOTAL_USERS);
+        drawCompareMiniArea(ctx, 0, halfH + 4, w, halfH - 4, allTs, v1Ts, v2Ts, idx, "cumulative_pings", "Sessions", COLOR_V1, COLOR_V2, COLOR_TOTAL_PINGS);
+      }
+
+      function drawCompareMiniArea(ctx, ox, oy, w, h, allTs, v1Ts, v2Ts, idx, key, title, v1Color, v2Color, totalColor) {
         const pad = { l: 52, r: 20, t: 22, b: 22 };
         const plotW = w - pad.l - pad.r;
         const plotH = h - pad.t - pad.b;
@@ -2815,6 +3264,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const r2 = lookupSeriesAtDate(v2Ts, curDate);
         const maxVal = Math.max(
           1,
+          totalColor ? (allTs.length ? allTs[allTs.length - 1][key] : 0) : 0,
           v1Ts.length ? v1Ts[v1Ts.length - 1][key] : 0,
           v2Ts.length ? v2Ts[v2Ts.length - 1][key] : 0
         );
@@ -2822,11 +3272,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.fillStyle = "#cbd5e1";
         ctx.font = "600 12px sans-serif";
         ctx.textAlign = "left";
-        ctx.fillText(
-          `${title} (${fmtInt(r1 ? r1[key] : 0)} / ${fmtInt(r2 ? r2[key] : 0)})`,
-          ox + pad.l,
-          oy + 14
-        );
+        const heading = totalColor
+          ? `${title} (${fmtInt(allTs[idx][key])})`
+          : `${title} (${fmtInt(r1 ? r1[key] : 0)} / ${fmtInt(r2 ? r2[key] : 0)})`;
+        ctx.fillText(heading, ox + pad.l, oy + 14);
 
         ctx.strokeStyle = "rgba(255,255,255,0.07)";
         ctx.lineWidth = 1;
@@ -2862,8 +3311,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           }
         };
 
-        drawTrace(v1Ts, v1Color, 1.8);
-        drawTrace(v2Ts, v2Color, 2.6);
+        if (totalColor) drawTrace(allTs, totalColor, 2.6);
+        drawTrace(v1Ts, v1Color, 2.0);
+        drawTrace(v2Ts, v2Color, 2.4);
       }
 
       function drawCumulativeCanvas(ts, idx) {
@@ -2873,7 +3323,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const halfH = h / 2;
 
         drawMiniArea(ctx, 0, 0, w, halfH - 4, ts, idx, "cumulative_users", "Users", "#a78bfa", "rgba(167,139,250,0.22)");
-        drawMiniArea(ctx, 0, halfH + 4, w, halfH - 4, ts, idx, "cumulative_pings", "Pings", "#34d399", "rgba(52,211,153,0.22)");
+        drawMiniArea(ctx, 0, halfH + 4, w, halfH - 4, ts, idx, "cumulative_pings", "Sessions", "#34d399", "rgba(52,211,153,0.22)");
       }
 
       function drawMiniArea(ctx, ox, oy, w, h, ts, idx, key, title, strokeColor, fillColor) {
@@ -3027,6 +3477,61 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         document.getElementById("country-search").addEventListener("input", () => {
           renderCountryChart();
         });
+        document.querySelectorAll("#window-strip .window-card").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const win = btn.dataset.window || "all";
+            if (currentMapWindow === win) return;
+            document.querySelectorAll("#window-strip .window-card").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            currentMapWindow = win;
+            const slice = getSlice();
+            if (slice) renderWorldMap(slice);
+          });
+        });
+
+        const growthTotalEl = document.getElementById("growth-show-total");
+        if (growthTotalEl) {
+          growthTotalEl.addEventListener("change", () => renderAnalytics());
+        }
+        document.querySelectorAll("#return-scale-toggle .seg-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            if (currentReturnScale === btn.dataset.scale) return;
+            document.querySelectorAll("#return-scale-toggle .seg-btn").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            currentReturnScale = btn.dataset.scale;
+            const isCompare = currentEra === "compare" && !!getV1Slice();
+            const isCombined = currentEra === "combined" && !!getCombinedSlice();
+            const v1 = (isCompare || isCombined || currentEra === "v1") ? getV1Slice() : null;
+            const v2 = (isCompare || isCombined || currentEra === "v2") ? getV2Slice() : null;
+            const primary = isCombined ? getCombinedSlice() : (currentEra === "v1" ? v1 : (v2 || v1));
+            renderReturnScatter(primary, v1, v2, isCompare);
+          });
+        });
+        document.querySelectorAll("[data-scroll-target]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const target = document.getElementById(btn.dataset.scrollTarget);
+            if (!target) return;
+            const card = target.closest(".chart-card") || target;
+            const toolbar = document.querySelector(".toolbar");
+            const toolbarH = toolbar ? toolbar.getBoundingClientRect().height : 0;
+            try {
+              if (window.parent && window.parent !== window && window.frameElement) {
+                void window.parent.document.documentElement;
+                const header = window.parent.document.querySelector("header, nav.navbar, .site-header");
+                const headerH = header ? header.getBoundingClientRect().height : 0;
+                const frameTop = window.frameElement.getBoundingClientRect().top + window.parent.scrollY;
+                const cardTop = card.getBoundingClientRect().top + window.scrollY;
+                window.parent.scrollTo({
+                  top: Math.max(0, frameTop + cardTop - headerH - toolbarH - 18),
+                  behavior: "smooth"
+                });
+                return;
+              }
+            } catch (_) {}
+            const topY = card.getBoundingClientRect().top + window.scrollY - toolbarH - 18;
+            window.scrollTo({ top: Math.max(0, topY), behavior: "smooth" });
+          });
+        });
 
         document.getElementById("play-btn").addEventListener("click", togglePlayback);
         document.getElementById("date-slider").addEventListener("input", e => {
@@ -3084,20 +3589,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       function populateMetadata() {
         const gen = DATA.generated_at ? new Date(DATA.generated_at).toLocaleString() : "unknown";
-        document.getElementById("meta-subtitle").textContent =
-          `Source: ${DATA.source || "skellypings"} · Generated: ${gen}`;
+        document.getElementById("meta-subtitle").innerHTML =
+          `Updated ${gen} &middot; Telemetry via <a href="https://github.com/freemocap/skellypings" target="_blank" rel="noopener">SkellyPings</a>`;
 
-        const ex = DATA.excluded || {};
-        const primaryEvt = DATA.primary_event_type || "all events";
-        const v1Note = DATA.has_v1
-          ? ` <strong>Compare V1 &amp; V2 mode</strong> plots legacy V1 (IP-based, 2022–2026) and V2 SkellyPings (UUID-based <code>${primaryEvt}</code>, 2026–present) as independent series, each counting from zero — they are never summed together.`
-          : "";
         document.getElementById("methodology-note").innerHTML =
-          `<strong>Privacy &amp; Methodology:</strong> V2 metrics are keyed to <code>${primaryEvt}</code> pings so multi-event telemetry stays apples-to-apples with V1 (all instrumented events remain visible in the Event Types chart). ` +
-          `Each V2 user is identified by a persistent anonymous UUID (<code>telemetry_uid</code>); raw IPs are never stored. ` +
-          `<strong>Verified</strong> events come from HMAC-signed release builds; <strong>Unverified</strong> events come from local/from-source builds.${v1Note} ` +
-          `Excluded: ${fmtInt(ex.system_events || 0)} server system events, ` +
-          `${fmtInt(ex.test_app_events || 0)} test-app events, and ${fmtInt(ex.missing_timestamp || 0)} events without valid timestamps.`;
+          `<strong>Notes:</strong> V1 (2022 to 2026) counts unique anonymized IPs, V2 (2026 to present) counts random anonymous IDs via <a href="https://github.com/freemocap/skellypings" target="_blank" rel="noopener" style="color:var(--accent-cyan);">SkellyPings</a> with raw IPs discarded. ` +
+          `<strong>Official</strong> sessions come from signed release builds, <strong>Local / Dev</strong> from source builds.`;
       }
 
       async function init() {
