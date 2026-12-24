@@ -26,7 +26,7 @@ from dashboard_html import render_dashboard_html
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Generate interactive SkellyPings telemetry visualizations (Tab 1 Analytics + Tab 2 Growth Animation)."
+        description="Generate the interactive SkellyPings usage dashboard."
     )
     parser.add_argument(
         "--source",

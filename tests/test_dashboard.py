@@ -6,7 +6,7 @@ import json
 import sys
 import tempfile
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -186,14 +186,31 @@ def _v1_export(ping_days: dict[int, list[str]]) -> dict[str, object]:
     }
 
 
+def _days(first: str, last: str) -> list[str]:
+    start = date.fromisoformat(first)
+    return [(start + timedelta(days=i)).isoformat() for i in range((date.fromisoformat(last) - start).days + 1)]
+
+
+def _opened(user_id: str, day: str, verified: bool = True) -> dict[str, object]:
+    return {**_sample_events()[0], "user_id": user_id, "timestamp": _ts(f"{day}T10:00:00"), "verified": verified}
+
+
 class DashboardDataTests(unittest.TestCase):
-    def _combined_active_users(self, v1_ping_days: dict[int, list[str]], v1_v2_overlap_rate: float = 0.0) -> dict[str, int]:
+    def _build_with_v1(
+        self,
+        v1_ping_days: dict[int, list[str]],
+        events: list[dict[str, object]] | None = None,
+        v1_v2_overlap_rate: float = 0.0,
+    ) -> dict[str, object]:
         with tempfile.TemporaryDirectory() as tmpdir:
             v1_path = Path(tmpdir) / "v1.json"
             v1_path.write_text(json.dumps(_v1_export(v1_ping_days)), encoding="utf-8")
-            data = build_dashboard_data(
-                _sample_events(), v1_json_path=v1_path, v1_v2_overlap_rate=v1_v2_overlap_rate
+            return build_dashboard_data(
+                events or _sample_events(), v1_json_path=v1_path, v1_v2_overlap_rate=v1_v2_overlap_rate
             )
+
+    def _combined_active_users(self, v1_ping_days: dict[int, list[str]], v1_v2_overlap_rate: float = 0.0) -> dict[str, int]:
+        data = self._build_with_v1(v1_ping_days, v1_v2_overlap_rate=v1_v2_overlap_rate)
         windows = data["combined_slices"]["all::all"]["windows"]
         return {key: window["active_users"] for key, window in windows.items()}
 
@@ -312,8 +329,9 @@ class DashboardDataTests(unittest.TestCase):
 
             html = html_file.read_text(encoding="utf-8")
             self.assertIn('id="verification-toggle"', html)
-            self.assertIn('id="tab-analytics"', html)
-            self.assertIn('id="tab-animation"', html)
+            self.assertIn('id="timeline"', html)
+            self.assertIn('id="bar-size"', html)
+            self.assertIn('id="country-sort"', html)
             self.assertIn('id="window-strip"', html)
             self.assertIn('id="stat-mean-val"', html)
             self.assertIn('id="stat-sd-val"', html)
@@ -400,6 +418,68 @@ class DashboardDataTests(unittest.TestCase):
             v1_v2_overlap_rate=0.3334,
         )
         self.assertEqual(active, {"24h": 2, "7d": 4, "30d": 5, "6m": 5, "1y": 5, "all": 5})
+
+    def test_outages_are_marked_and_left_out_of_the_averages(self) -> None:
+        pinged = _days("2025-11-01", "2025-11-10") + _days("2025-11-21", "2025-11-30")
+        v1 = self._build_with_v1({1: pinged})["v1_slice"]
+        self.assertEqual(v1["gaps"], [{"start": "2025-11-11", "end": "2025-11-20"}])
+        average = {row["date"]: row["avg_7d_pings"] for row in v1["time_series"]}
+        self.assertEqual(average["2025-11-10"], 1.0)
+        self.assertIsNone(average["2025-11-20"])
+        # The first days back do not make a week yet.
+        self.assertIsNone(average["2025-11-26"])
+        self.assertEqual(average["2025-11-27"], 1.0)
+
+    def test_a_few_quiet_days_are_not_an_outage(self) -> None:
+        pinged = _days("2025-11-01", "2025-11-10") + _days("2025-11-17", "2025-11-20")
+        v1 = self._build_with_v1({1: pinged})["v1_slice"]
+        self.assertEqual(v1["gaps"], [])
+        average = {row["date"]: row["avg_7d_pings"] for row in v1["time_series"]}
+        self.assertEqual(average["2025-11-16"], round(1 / 7, 3))
+
+    def test_a_quiet_spell_in_one_filter_is_not_an_outage(self) -> None:
+        events = [_opened("everyday", day, verified=False) for day in _days("2026-01-01", "2026-01-31")]
+        events += [_opened("signed", day) for day in ("2026-01-01", "2026-01-31")]
+        slices = build_dashboard_data(events)["slices"]
+        self.assertEqual(slices["verified::all"]["gaps"], [])
+        self.assertEqual(slices["all::all"]["gaps"], [])
+
+    def test_combined_view_marks_only_the_days_neither_version_recorded(self) -> None:
+        v1_days = _days("2025-11-01", "2025-11-10") + _days("2025-11-21", "2025-12-01") + _days("2025-12-15", "2025-12-20")
+        events = [_opened("v2-user", day) for day in _days("2025-12-01", "2025-12-31")]
+        data = self._build_with_v1({1: v1_days}, events)
+        outages = [{"start": "2025-11-11", "end": "2025-11-20"}, {"start": "2025-12-02", "end": "2025-12-14"}]
+        self.assertEqual(data["v1_slice"]["gaps"], outages)
+        combined = data["combined_slices"]["all::all"]
+        self.assertEqual(combined["gaps"], outages[:1])
+        # V2 kept recording through V1's second outage, but half the traffic was missing, so those days are not averaged.
+        average = {row["date"]: row["avg_7d_pings"] for row in combined["time_series"]}
+        self.assertIsNone(average["2025-12-14"])
+
+    def test_hourly_series_covers_the_last_week_and_matches_the_daily_totals(self) -> None:
+        everything = build_dashboard_data(_sample_events())["slices"]["all::all"]
+        hours = everything["hourly_series"]
+        self.assertEqual((hours[0]["hour"], hours[-1]["hour"]), ("2025-12-29T00:00Z", "2026-01-04T15:00Z"))
+        self.assertEqual(sum(h["pings"] for h in hours), everything["stats"]["total_pings"])
+        self.assertEqual(sum(h["new_users"] for h in hours), everything["stats"]["unique_users"])
+        self.assertEqual([h["hour"] for h in hours if h["new_users"]], ["2026-01-01T10:00Z", "2026-01-02T08:00Z", "2026-01-03T20:00Z"])
+
+    def test_map_points_give_days_but_never_the_hour_someone_was_active(self) -> None:
+        # This file is public and each point is one person's city, so nothing finer than a day may go with it.
+        point = build_dashboard_data([_opened("someone", "2026-01-04")])["slices"]["all::all"]["map_data"][0]
+        self.assertEqual(
+            set(point), {"lat", "lon", "city", "region", "country", "country_code", "count", "first_date", "last_date"}
+        )
+        self.assertEqual((point["first_date"], point["last_date"]), ("2026-01-04", "2026-01-04"))
+
+    def test_combined_hourly_series_needs_v1_to_have_ended(self) -> None:
+        # V1 only has daily totals, so hours that overlap it would be missing its sessions.
+        ended = self._build_with_v1({1: ["2025-12-10"]})
+        self.assertEqual(
+            ended["combined_slices"]["all::all"]["hourly_series"], ended["slices"]["all::all"]["hourly_series"]
+        )
+        still_running = self._build_with_v1({1: ["2025-12-10", "2026-01-02"]})
+        self.assertEqual(still_running["combined_slices"]["all::all"]["hourly_series"], [])
 
     def test_version_chart_shows_only_the_busiest_versions(self) -> None:
         events = [

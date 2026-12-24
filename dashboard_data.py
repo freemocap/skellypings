@@ -16,12 +16,15 @@ import shutil
 import statistics
 import subprocess
 from collections import Counter, defaultdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 VERIFIED_COLLECTION = os.environ.get("FIRESTORE_COLLECTION", "telemetry_events")
 UNVERIFIED_COLLECTION = os.environ.get("FIRESTORE_COLLECTION_UNVERIFIED", "telemetry_events_unverified")
+
+MIN_GAP_DAYS = 7
+HOURLY_DAYS = 7
 
 SYSTEM_EVENT_TYPES = frozenset({"rate_limited"})
 SYSTEM_USER_IDS = frozenset({"system"})
@@ -245,12 +248,34 @@ def _windows_from_time_series(
     return out
 
 
-def _rolling_mean_sd(values: list[int], window: int) -> tuple[list[float], list[float]]:
-    means: list[float] = []
-    sds: list[float] = []
+def _recording_gaps(daily_pings: dict[date, int]) -> list[dict[str, str]]:
+    """Find outages. A week or more without a single session is lost logging, not a week nobody opened the app."""
+    active_days = sorted(day for day, pings in daily_pings.items() if pings)
+    return [
+        {"start": (before + timedelta(days=1)).isoformat(), "end": (after - timedelta(days=1)).isoformat()}
+        for before, after in zip(active_days, active_days[1:])
+        if (after - before).days > MIN_GAP_DAYS
+    ]
+
+
+def _lost_days(dates: list[date], gaps: list[dict[str, str]]) -> list[bool]:
+    return [any(g["start"] <= d.isoformat() <= g["end"] for g in gaps) for d in dates]
+
+
+def _rolling_mean_sd(
+    values: list[int], window: int, lost: list[bool]
+) -> tuple[list[float | None], list[float | None]]:
+    """Trailing mean and SD that leave out days lost to an outage instead of counting them as zero."""
+    means: list[float | None] = []
+    sds: list[float | None] = []
     for idx in range(len(values)):
-        start = max(0, idx - window + 1)
-        chunk = values[start : idx + 1]
+        days = range(max(0, idx - window + 1), idx + 1)
+        chunk = [values[j] for j in days if not lost[j]]
+        # Logging restarts partway through a day, so an average needs a full week back before it means anything.
+        if len(chunk) < 7 and any(lost[j] for j in days):
+            means.append(None)
+            sds.append(None)
+            continue
         mean_val = sum(chunk) / len(chunk)
         if len(chunk) > 1:
             variance = sum((x - mean_val) ** 2 for x in chunk) / len(chunk)
@@ -327,6 +352,7 @@ def _build_slice(
     events: list[dict[str, Any]],
     top_versions_limit: int = 8,
     primary_event_type: str | None = "app_opened",
+    gaps: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Build a complete aggregated analytics slice for a subset of events.
 
@@ -334,7 +360,11 @@ def _build_slice(
     retention/time-series/geo/version counts are keyed to that event type so
     multi-event V2 telemetry stays comparable to V1's single-ping-per-open
     telemetry, while `by_event_type` still reports every instrumented event.
+
+    `gaps` are the outages found across all traffic. A subset cannot tell an
+    outage from a spell when nobody ran, say, a signed build.
     """
+    gaps = gaps or []
     all_event_type_pings: Counter[str] = Counter()
     all_event_type_users: dict[str, set[str]] = defaultdict(set)
     for ev in events:
@@ -373,6 +403,8 @@ def _build_slice(
                 "active_days": 0,
             },
             "time_series": [],
+            "hourly_series": [],
+            "gaps": gaps,
             "windows": _windows_from_time_series([], 0, 0),
             "version_time_series": {"dates": [], "versions": [], "series": {}},
             "map_data": [],
@@ -504,10 +536,11 @@ def _build_slice(
     daily_pings_seq = [daily_pings.get(d, 0) for d in all_dates]
     new_users_seq = [new_users_by_date.get(d, 0) for d in all_dates]
 
-    avg_7d_new, sd_7d_new = _rolling_mean_sd(new_users_seq, 7)
-    avg_30d_new, sd_30d_new = _rolling_mean_sd(new_users_seq, 30)
-    avg_7d_pings, sd_7d_pings = _rolling_mean_sd(daily_pings_seq, 7)
-    avg_30d_pings, sd_30d_pings = _rolling_mean_sd(daily_pings_seq, 30)
+    lost = _lost_days(all_dates, gaps)
+    avg_7d_new, sd_7d_new = _rolling_mean_sd(new_users_seq, 7, lost)
+    avg_30d_new, sd_30d_new = _rolling_mean_sd(new_users_seq, 30, lost)
+    avg_7d_pings, sd_7d_pings = _rolling_mean_sd(daily_pings_seq, 7, lost)
+    avg_30d_pings, sd_30d_pings = _rolling_mean_sd(daily_pings_seq, 30, lost)
 
     time_series: list[dict[str, Any]] = []
     cum_users = 0
@@ -549,6 +582,17 @@ def _build_slice(
     sd_per_user = _distribution_sd(pings_distribution, mean_per_user)
 
     last_ts = max(e["timestamp"] for e in primary_events)
+    first_hour = int(datetime.combine(last_day, time.min, timezone.utc).timestamp()) // 3600 - 24 * (HOURLY_DAYS - 1)
+    hour_pings = Counter(int(e["timestamp"] // 3600) for e in primary_events)
+    hour_new_users = Counter(int(ts // 3600) for ts in user_first_ts.values())
+    hourly_series = [
+        {
+            "hour": datetime.fromtimestamp(hour * 3600, timezone.utc).strftime("%Y-%m-%dT%H:00Z"),
+            "pings": hour_pings.get(hour, 0),
+            "new_users": hour_new_users.get(hour, 0),
+        }
+        for hour in range(first_hour, int(last_ts // 3600) + 1)
+    ]
     windows: dict[str, dict[str, int]] = {}
     for wkey, wdays in (("24h", 1), ("7d", 7), ("30d", 30), ("6m", 180), ("1y", 365)):
         cutoff_ts = last_ts - (wdays * 86400.0)
@@ -696,6 +740,8 @@ def _build_slice(
             "active_days": len(daily_pings),
         },
         "time_series": time_series,
+        "hourly_series": hourly_series,
+        "gaps": gaps,
         "windows": windows,
         "version_time_series": {
             "dates": [d.isoformat() for d in all_dates],
@@ -793,10 +839,12 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
 
     daily_pings_seq = [daily_pings_by_date.get(d, 0) for d in all_dates]
     new_users_seq = [new_users_by_date.get(d, 0) for d in all_dates]
-    avg_7d_new, sd_7d_new = _rolling_mean_sd(new_users_seq, 7)
-    avg_30d_new, sd_30d_new = _rolling_mean_sd(new_users_seq, 30)
-    avg_7d_pings, sd_7d_pings = _rolling_mean_sd(daily_pings_seq, 7)
-    avg_30d_pings, sd_30d_pings = _rolling_mean_sd(daily_pings_seq, 30)
+    gaps = _recording_gaps(daily_pings_by_date)
+    lost = _lost_days(all_dates, gaps)
+    avg_7d_new, sd_7d_new = _rolling_mean_sd(new_users_seq, 7, lost)
+    avg_30d_new, sd_30d_new = _rolling_mean_sd(new_users_seq, 30, lost)
+    avg_7d_pings, sd_7d_pings = _rolling_mean_sd(daily_pings_seq, 7, lost)
+    avg_30d_pings, sd_30d_pings = _rolling_mean_sd(daily_pings_seq, 30, lost)
 
     time_series: list[dict[str, Any]] = []
     cum_users = 0
@@ -975,6 +1023,8 @@ def load_v1_dashboard_data(v1_json_path: Path) -> dict[str, Any]:
             "active_days": sum(1 for v in daily_pings_seq if v > 0),
         },
         "time_series": time_series,
+        "hourly_series": [],
+        "gaps": gaps,
         "windows": windows,
         "version_time_series": {
             "dates": [d.isoformat() for d in all_dates],
@@ -1116,10 +1166,17 @@ def _merge_v1_and_v2_slice(
         v2_nu = max(0, v2_target - v2_emitted)
         v2_emitted += v2_nu
         new_users_seq.append(v1_nu + v2_nu)
-    avg_7d_new, sd_7d_new = _rolling_mean_sd(new_users_seq, 7)
-    avg_30d_new, sd_30d_new = _rolling_mean_sd(new_users_seq, 30)
-    avg_7d_pings, sd_7d_pings = _rolling_mean_sd(daily_pings_seq, 7)
-    avg_30d_pings, sd_30d_pings = _rolling_mean_sd(daily_pings_seq, 30)
+    outages = v1_slice["gaps"] + v2_slice["gaps"]
+    # With one version down and the other still recording, the day is half counted: worth no average, but not blank.
+    gaps = [
+        gap for gap in outages
+        if not any(pings for d, pings in daily_pings_map.items() if gap["start"] <= d.isoformat() <= gap["end"])
+    ]
+    lost = _lost_days(all_dates, outages)
+    avg_7d_new, sd_7d_new = _rolling_mean_sd(new_users_seq, 7, lost)
+    avg_30d_new, sd_30d_new = _rolling_mean_sd(new_users_seq, 30, lost)
+    avg_7d_pings, sd_7d_pings = _rolling_mean_sd(daily_pings_seq, 7, lost)
+    avg_30d_pings, sd_30d_pings = _rolling_mean_sd(daily_pings_seq, 30, lost)
 
     time_series: list[dict[str, Any]] = []
     cum_users = 0
@@ -1145,6 +1202,14 @@ def _merge_v1_and_v2_slice(
                 "sd_30d_pings": sd_30d_pings[idx],
             }
         )
+
+    # V1 only has daily totals, so an hourly view would be missing sessions anywhere the two overlap.
+    v2_hours = v2_slice["hourly_series"]
+    hourly_series = (
+        [{**row, "new_users": round(row["new_users"] * retain)} for row in v2_hours]
+        if v2_hours and (st1.get("last_date") or "") < v2_hours[0]["hour"][:10]
+        else []
+    )
 
     # Combined version_time_series: V1 legacy + V2 versions aligned onto all_dates.
     v1_daily_by_iso = {row["date"]: int(row["daily_pings"]) for row in v1_slice["time_series"]}
@@ -1257,6 +1322,8 @@ def _merge_v1_and_v2_slice(
             "v2_users_discounted": v2_users_discounted,
         },
         "time_series": time_series,
+        "hourly_series": hourly_series,
+        "gaps": gaps,
         "windows": windows,
         "version_time_series": {
             "dates": [d.isoformat() for d in all_dates],
@@ -1311,12 +1378,20 @@ def build_dashboard_data(
         "unverified": [e for e in cleaned if not e["verified"]],
     }
 
+    gaps = _recording_gaps(
+        Counter(
+            datetime.fromtimestamp(e["timestamp"], tz=timezone.utc).date()
+            for e in cleaned
+            if not primary_event_type or e["event_type"] == primary_event_type
+        )
+    )
+
     slices: dict[str, dict[str, Any]] = {}
     for ver_key, ver_events in verification_filters.items():
-        slices[f"{ver_key}::all"] = _build_slice(ver_events, primary_event_type=primary_event_type)
+        slices[f"{ver_key}::all"] = _build_slice(ver_events, primary_event_type=primary_event_type, gaps=gaps)
         for app in apps:
             app_events = [e for e in ver_events if e["app_name"] == app]
-            slices[f"{ver_key}::{app}"] = _build_slice(app_events, primary_event_type=primary_event_type)
+            slices[f"{ver_key}::{app}"] = _build_slice(app_events, primary_event_type=primary_event_type, gaps=gaps)
 
     v1_slice: dict[str, Any] | None = None
     combined_slices: dict[str, dict[str, Any]] = {}
