@@ -30,6 +30,9 @@ DEFAULT_EXCLUDED_EVENT_TYPES = frozenset(
     {"test", "test_ping", "test_check", "runner_probe", "deploy_test", "review_smoke", "hello"}
 )
 
+# Leftovers from when builds formatted their version differently. Only the version charts skip them, so their sessions still count in every total.
+EXCLUDED_VERSION_NAMES = frozenset({"v2024.09.1094", "2.0.0-alpha.25", "2.0.0-alpha.26", "2.0.0a25"})
+
 COUNTRY_NAME_ALIASES: dict[str, str] = {
     "the netherlands": "Netherlands",
     "türkiye": "Turkey",
@@ -452,7 +455,6 @@ def _build_slice(
 
         daily_pings[d] += 1
         daily_users_sets[d].add(uid)
-        daily_version_pings[d][event["app_version"]] += 1
         hourly_counts[dt.hour] += 1
         weekday_counts[dt.weekday()] += 1
 
@@ -463,8 +465,10 @@ def _build_slice(
 
         app_pings[app_name] += 1
         app_users[app_name].add(uid)
-        version_pings[app_version] += 1
-        version_users[app_version].add(uid)
+        if app_version not in EXCLUDED_VERSION_NAMES:
+            daily_version_pings[d][app_version] += 1
+            version_pings[app_version] += 1
+            version_users[app_version].add(uid)
         event_type_pings[event_type] += 1
         event_type_users[event_type].add(uid)
         os_family_pings[os_family] += 1
@@ -531,21 +535,11 @@ def _build_slice(
         )
 
     top_versions = [ver for ver, _ in version_pings.most_common(top_versions_limit)]
-    top_version_set = set(top_versions)
-    has_other_versions = len(version_pings) > len(top_versions)
-    tracked_versions = list(top_versions) + (["Other"] if has_other_versions else [])
-    version_series: dict[str, list[int]] = {ver: [] for ver in tracked_versions}
+    version_series: dict[str, list[int]] = {ver: [] for ver in top_versions}
     for d in all_dates:
         day_versions = daily_version_pings.get(d)
         for ver in top_versions:
             version_series[ver].append(day_versions.get(ver, 0) if day_versions else 0)
-        if has_other_versions:
-            other_total = (
-                sum(cnt for ver, cnt in day_versions.items() if ver not in top_version_set)
-                if day_versions
-                else 0
-            )
-            version_series["Other"].append(other_total)
 
     pings_dist_counter = Counter(counts_list)
     pings_distribution = [
@@ -705,7 +699,7 @@ def _build_slice(
         "windows": windows,
         "version_time_series": {
             "dates": [d.isoformat() for d in all_dates],
-            "versions": tracked_versions,
+            "versions": top_versions,
             "series": version_series,
         },
         "map_data": map_data,

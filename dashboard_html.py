@@ -1204,6 +1204,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
         <div class="chart-card compact">
           <h3 class="chart-title">Physical CPU Cores</h3>
+          <p class="chart-subtitle" id="cpu-subtitle"></p>
           <div class="chart-plot" id="chart-cpu"></div>
         </div>
       </div>
@@ -1217,6 +1218,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
               <input id="country-search" type="search" placeholder="Filter countries..." style="background:var(--bg-page);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:8px;padding:6px 11px;font-size:0.86rem;min-width:210px;" />
             </div>
           </div>
+          <p class="chart-subtitle" id="country-subtitle"></p>
           <div class="chart-plot" id="chart-by-country"></div>
         </div>
       </div>
@@ -1315,7 +1317,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       const YEAR_SPIRAL_COLORS = ["#f59e0b", "#f43f5e", "#c084fc", "#22d3ee", "#34d399", "#fbbf24"];
       const VERSION_PALETTE = [
         "#f59e0b", "#22d3ee", "#34d399", "#f472b6",
-        "#a78bfa", "#fb923c", "#60a5fa", "#e879f9", "#94a3b8"
+        "#a78bfa", "#ef4444", "#60a5fa", "#e879f9", "#94a3b8"
       ];
 
       let DATA = null;
@@ -1638,6 +1640,19 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         return Number(n || 0).toLocaleString();
       }
 
+      function sumUsers(rows) {
+        return (rows || []).reduce((acc, r) => acc + (r.users || 0), 0);
+      }
+
+      function fmtShare(count, total) {
+        const pct = total ? (count / total) * 100 : 0;
+        return pct > 0 && pct < 0.1 ? "<0.1%" : `${pct.toFixed(1)}%`;
+      }
+
+      function fmtCountShare(count, total) {
+        return `${fmtInt(count)} (${fmtShare(count, total)})`;
+      }
+
       function getV2Slice(ver = currentVer, app = currentApp) {
         if (!DATA || !DATA.slices) return null;
         return DATA.slices[`${ver}::${app}`] || DATA.slices["all::all"] || null;
@@ -1701,6 +1716,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       const PLOTLY_CONFIG = { responsive: true, displaylogo: false };
+
+      // Plotly's toolbar covers this strip at the top of a chart (always on touch screens), so bar labels must start below it.
+      const TOOLBAR_HEIGHT = 26;
 
       function isNearViewport(el) {
         if (!el) return false;
@@ -2175,15 +2193,20 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         // 10. Version Adoption Over Time
         const vts = slice.version_time_series || { dates: [], versions: [], series: {} };
-        const verTraces = vts.versions.map((ver, idx) => ({
-          x: vts.dates,
-          y: vts.series[ver] || [],
-          type: "scatter",
-          mode: "lines",
-          stackgroup: "versions",
-          name: ver,
-          line: { width: 1, color: VERSION_PALETTE[idx % VERSION_PALETTE.length] }
-        }));
+        const verTraces = vts.versions.map((ver, idx) => {
+          const color = VERSION_PALETTE[idx % VERSION_PALETTE.length];
+          return {
+            x: vts.dates,
+            y: vts.series[ver] || [],
+            type: "scatter",
+            mode: "lines",
+            stackgroup: "versions",
+            name: ver,
+            // No edge lines: the top layer's line follows the running total, so it would outline the whole chart.
+            line: { width: 0, color },
+            fillcolor: `${color}cc`
+          };
+        });
         plotOrEmpty("chart-version-time", verTraces, {
           yaxis: { title: "Daily Sessions", gridcolor: "rgba(255,255,255,0.06)" }
         }, vts.dates.length === 0);
@@ -2273,30 +2296,50 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         // 15. Hardware RAM
         const hw = slice.hardware || { users_with_specs: 0, ram_buckets: [], cpu_physical: [] };
-        document.getElementById("ram-subtitle").textContent = hw.users_with_specs
-          ? `${fmtInt(hw.users_with_specs)} users`
-          : "";
+        const hwSubtitle = hw.users_with_specs ? `${fmtInt(hw.users_with_specs)} users` : "";
+        document.getElementById("ram-subtitle").textContent = hwSubtitle;
+        document.getElementById("cpu-subtitle").textContent = hwSubtitle;
+
+        const cpuP = (hw.cpu_physical || []).slice().reverse();
+        const cpuHeight = Math.max(270, cpuP.length * 20 + 66);
+        // Set before RAM draws: the RAM card stretches to match the CPU card, and Plotly reads its height when it draws.
+        document.getElementById("chart-cpu").style.minHeight = `${cpuHeight}px`;
+
         const hasRam = (hw.ram_buckets || []).some(b => b.users > 0);
+        const ramTotal = sumUsers(hw.ram_buckets);
         plotOrEmpty("chart-ram", [{
           x: hw.ram_buckets.map(b => b.label),
           y: hw.ram_buckets.map(b => b.users),
+          text: hw.ram_buckets.map(b => b.users ? `${fmtInt(b.users)}<br>${fmtShare(b.users, ramTotal)}` : ""),
+          textposition: "outside",
+          cliponaxis: false,
           type: "bar",
-          marker: { color: COLOR_TOTAL_PINGS }
+          marker: { color: COLOR_TOTAL_PINGS },
+          customdata: hw.ram_buckets.map(b => fmtShare(b.users, ramTotal)),
+          hovertemplate: "%{x}: %{y:,} users (%{customdata})<extra></extra>"
         }], {
+          margin: { l: 52, r: 20, t: TOOLBAR_HEIGHT + 26, b: 42 },
           yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" }
         }, !hasRam, "No RAM data.");
 
         // 16. Hardware CPU Physical
-        const cpuP = hw.cpu_physical || [];
+        const cpuTotal = sumUsers(cpuP);
         plotOrEmpty("chart-cpu", [{
-          x: cpuP.map(c => `${c.cores} cores`),
-          y: cpuP.map(c => c.users),
+          y: cpuP.map(c => `${c.cores} cores`),
+          x: cpuP.map(c => c.users),
+          text: cpuP.map(c => fmtCountShare(c.users, cpuTotal)),
+          textposition: "outside",
+          cliponaxis: false,
           type: "bar",
-          marker: { color: COLOR_V1 }
+          orientation: "h",
+          marker: { color: COLOR_V1 },
+          customdata: cpuP.map(c => fmtShare(c.users, cpuTotal)),
+          hovertemplate: "%{y}: %{x:,} users (%{customdata})<extra></extra>"
         }], {
-          margin: { l: 52, r: 20, t: 12, b: 68 },
-          xaxis: { automargin: true, gridcolor: "rgba(255,255,255,0.06)" },
-          yaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" }
+          height: cpuHeight,
+          margin: { l: 70, r: 96, t: TOOLBAR_HEIGHT, b: 40 },
+          xaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" },
+          yaxis: { dtick: 1, automargin: true }
         }, cpuP.length === 0, "No CPU core data.");
 
         flushChartQueue();
@@ -2381,8 +2424,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const query = (document.getElementById("country-search").value || "").trim().toLowerCase();
 
         if (isCompare) {
-          const v1Map = new Map((getV1Slice().by_country || []).map(c => [c.country, c.users]));
-          const v2Map = new Map(((getV2Slice() && getV2Slice().by_country) || []).map(c => [c.country, c.users]));
+          const v1Countries = getV1Slice().by_country || [];
+          const v2Countries = (getV2Slice() && getV2Slice().by_country) || [];
+          const v1Total = sumUsers(v1Countries);
+          const v2Total = sumUsers(v2Countries);
+          const v1Map = new Map(v1Countries.map(c => [c.country, c.users]));
+          const v2Map = new Map(v2Countries.map(c => [c.country, c.users]));
           const allNames = Array.from(new Set([...v1Map.keys(), ...v2Map.keys()]));
           allNames.sort((a, b) => ((v1Map.get(b) || 0) + (v2Map.get(b) || 0)) - ((v1Map.get(a) || 0) + (v2Map.get(a) || 0)));
           const filtered = query ? allNames.filter(n => n.toLowerCase().includes(query)) : allNames;
@@ -2390,6 +2437,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
           document.getElementById("country-chart-title").textContent =
             `Countries (${fmtInt(v1Map.size)} V1 | ${fmtInt(v2Map.size)} V2)`;
+          document.getElementById("country-subtitle").textContent =
+            `Percent of users with a known country (${fmtInt(v1Total)} V1 | ${fmtInt(v2Total)} V2)`;
 
           const countryHeight = Math.max(280, ordered.length * 28 + 80);
           const countryEl = document.getElementById("chart-by-country");
@@ -2397,20 +2446,24 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           plotOrEmpty("chart-by-country", [
             {
               y: ordered, x: ordered.map(n => v1Map.get(n) || 0),
-              text: ordered.map(n => v1Map.get(n) ? fmtInt(v1Map.get(n)) : ""),
-              textposition: "outside", cliponaxis: false,
+              text: ordered.map(n => v1Map.get(n) ? fmtCountShare(v1Map.get(n), v1Total) : ""),
+              textposition: "outside", cliponaxis: false, textfont: { size: 10 }, constraintext: "none",
+              customdata: ordered.map(n => fmtShare(v1Map.get(n) || 0, v1Total)),
+              hovertemplate: "V1 %{y}: %{x:,} users (%{customdata})<extra></extra>",
               type: "bar", orientation: "h", name: "V1", marker: { color: COLOR_V1 }
             },
             {
               y: ordered, x: ordered.map(n => v2Map.get(n) || 0),
-              text: ordered.map(n => v2Map.get(n) ? fmtInt(v2Map.get(n)) : ""),
-              textposition: "outside", cliponaxis: false,
+              text: ordered.map(n => v2Map.get(n) ? fmtCountShare(v2Map.get(n), v2Total) : ""),
+              textposition: "outside", cliponaxis: false, textfont: { size: 10 }, constraintext: "none",
+              customdata: ordered.map(n => fmtShare(v2Map.get(n) || 0, v2Total)),
+              hovertemplate: "V2 %{y}: %{x:,} users (%{customdata})<extra></extra>",
               type: "bar", orientation: "h", name: "V2", marker: { color: COLOR_V2 }
             }
           ], {
             barmode: "group",
             height: countryHeight,
-            margin: { l: 185, r: 56, t: 16, b: 40 },
+            margin: { l: 140, r: 96, t: 16, b: 40 },
             xaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" },
             yaxis: { dtick: 1, automargin: true, gridcolor: "rgba(255,255,255,0.04)" }
           }, ordered.length === 0, query ? `No countries matching "${query}".` : "No geographic data.");
@@ -2425,9 +2478,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           ? allCountries.filter(c => c.country.toLowerCase().includes(query))
           : allCountries;
         const byCountry = filtered.slice().reverse();
+        const countryTotal = sumUsers(allCountries);
 
         document.getElementById("country-chart-title").textContent =
           `Countries (${fmtInt(st.countries || 0)})`;
+        document.getElementById("country-subtitle").textContent = countryTotal
+          ? `Percent of the ${fmtInt(countryTotal)} users with a known country`
+          : "";
 
         const countryHeight = Math.max(260, byCountry.length * 24 + 70);
         const countryEl = document.getElementById("chart-by-country");
@@ -2435,16 +2492,17 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         plotOrEmpty("chart-by-country", [{
           y: byCountry.map(c => c.country),
           x: byCountry.map(c => c.users),
-          text: byCountry.map(c => fmtInt(c.users)),
+          text: byCountry.map(c => fmtCountShare(c.users, countryTotal)),
           textposition: "outside",
           cliponaxis: false,
           type: "bar",
           orientation: "h",
           marker: { color: currentEra === "v1" ? COLOR_V1 : COLOR_V2 },
-          hovertemplate: "%{y}: %{x:,} users<extra></extra>"
+          customdata: byCountry.map(c => fmtShare(c.users, countryTotal)),
+          hovertemplate: "%{y}: %{x:,} users (%{customdata})<extra></extra>"
         }], {
           height: countryHeight,
-          margin: { l: 185, r: 56, t: 12, b: 40 },
+          margin: { l: 140, r: 96, t: TOOLBAR_HEIGHT, b: 40 },
           xaxis: { title: "Users", gridcolor: "rgba(255,255,255,0.06)" },
           yaxis: { dtick: 1, automargin: true, gridcolor: "rgba(255,255,255,0.04)" }
         }, byCountry.length === 0, query ? `No countries matching "${query}".` : "No geographic data.");

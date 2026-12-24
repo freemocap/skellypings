@@ -401,6 +401,26 @@ class DashboardDataTests(unittest.TestCase):
         )
         self.assertEqual(active, {"24h": 2, "7d": 4, "30d": 5, "6m": 5, "1y": 5, "all": 5})
 
+    def test_version_chart_shows_only_the_busiest_versions(self) -> None:
+        events = [
+            {**_sample_events()[0], "app_version": f"v2.0.0-alpha.{n}", "timestamp": _ts("2026-01-01T10:00:00") + i}
+            for n in range(1, 11)
+            for i in range(n)
+        ]
+        chart = build_dashboard_data(events)["slices"]["all::all"]["version_time_series"]
+        busiest_eight = [f"v2.0.0-alpha.{n}" for n in range(10, 2, -1)]
+        self.assertEqual(chart["versions"], busiest_eight)
+        self.assertEqual(list(chart["series"]), busiest_eight)
+
+    def test_excluded_version_names_leave_the_charts_but_their_sessions_still_count(self) -> None:
+        events = _sample_events()
+        events[0]["app_version"] = "v2024.09.1094"
+        events[1]["app_version"] = "2.0.0a25"
+        everything = build_dashboard_data(events)["slices"]["all::all"]
+        self.assertEqual(everything["stats"]["total_pings"], 4)
+        self.assertEqual({v["version"] for v in everything["by_version"]}, {"2.1.0", "0.5.0"})
+        self.assertEqual(set(everything["version_time_series"]["versions"]), {"2.1.0", "0.5.0"})
+
     def test_normalizes_country_aliases_and_filters_probe_events(self) -> None:
         from dashboard_data import normalize_country_name
 
