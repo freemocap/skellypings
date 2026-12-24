@@ -2971,7 +2971,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const isCombined = currentEra === "combined" && !!getCombinedSlice();
 
         if (ts.length === 0) {
-          document.getElementById("anim-date").textContent = "—";
+          document.getElementById("anim-date").textContent = "--";
           document.getElementById("anim-stat-users").textContent = "0";
           document.getElementById("anim-stat-pings").textContent = "0";
           document.getElementById("anim-stat-versions").textContent = "0";
@@ -3441,7 +3441,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         slider.min = "0";
         slider.max = String(Math.max(0, ts.length - 1));
         let nextIdx = Math.max(0, ts.length - 1);
-        if (preserveDate && prevDate && prevDate !== "—" && ts.length > 0) {
+        if (preserveDate && prevDate && prevDate !== "--" && ts.length > 0) {
           if (prevDate <= ts[0].date) nextIdx = 0;
           else if (prevDate >= ts[ts.length - 1].date) nextIdx = ts.length - 1;
           else {
